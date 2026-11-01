@@ -24,10 +24,15 @@ pub const GIT_MEMORY_RAG_TOOLS: &[&str] = &[
     "pulse_memory_search",
     "pulse_memory_upsert",
     "pulse_memory_delete",
+    "pulse_memory_prune",
+    "pulse_memory_markdown",
     "pulse_rag_search",
     "pulse_rag_reindex",
     "pulse_rag_related",
     "pulse_rag_prune",
+    "pulse_rag_upsert",
+    "pulse_rag_remove",
+    "pulse_rag_context",
 ];
 
 /// Prepare / snippet / path / OpenAPI convert surfaces (parity with pulse-native + Python MCP).
@@ -41,7 +46,49 @@ pub const PREPARE_AND_SNIPPET_TOOLS: &[&str] = &[
     "pulse_json_path",
     "pulse_pretty",
     "pulse_unified_lines",
+    "pulse_format_unified",
 ];
+
+/// Validate / assert / summarize / redact helpers backed by pulse-core.
+pub const ANALYTICS_AND_VALIDATE_TOOLS: &[&str] = &[
+    "pulse_validate_schema",
+    "pulse_json_assert",
+    "pulse_diff_report",
+    "pulse_diff_paths",
+    "pulse_diff_raw",
+    "pulse_sse_summarize",
+    "pulse_graphql_examples",
+    "pulse_graphql_validate",
+    "pulse_graphql_errors",
+    "pulse_redact",
+    "pulse_ws_close_label",
+    "pulse_pending_write",
+];
+
+/// Workspace dump / inherit / vars / OpenAPI export from loaded YAML.
+pub const WORKSPACE_ENGINE_TOOLS: &[&str] = &[
+    "pulse_workspace_save",
+    "pulse_workspace_export_openapi",
+    "pulse_history_append",
+    "pulse_request_yaml",
+    "pulse_is_mutating",
+    "pulse_inherit",
+    "pulse_merge_vars",
+    "pulse_secrets_keys",
+    "pulse_parse_remember",
+];
+
+/// Every named catalog group (for help + tests).
+pub fn all_catalog_tools() -> Vec<&'static str> {
+    STREAM_AND_CONTRACT_TOOLS
+        .iter()
+        .chain(GIT_MEMORY_RAG_TOOLS.iter())
+        .chain(PREPARE_AND_SNIPPET_TOOLS.iter())
+        .chain(ANALYTICS_AND_VALIDATE_TOOLS.iter())
+        .chain(WORKSPACE_ENGINE_TOOLS.iter())
+        .copied()
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
@@ -65,8 +112,11 @@ mod tests {
         }
         assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_git_status"));
         assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_memory_upsert"));
+        assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_memory_prune"));
         assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_rag_search"));
         assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_rag_prune"));
+        assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_rag_upsert"));
+        assert!(GIT_MEMORY_RAG_TOOLS.contains(&"pulse_memory_markdown"));
     }
 
     #[test]
@@ -74,17 +124,32 @@ mod tests {
         assert!(PREPARE_AND_SNIPPET_TOOLS.contains(&"pulse_snippet"));
         assert!(PREPARE_AND_SNIPPET_TOOLS.contains(&"pulse_prepare"));
         assert!(PREPARE_AND_SNIPPET_TOOLS.contains(&"pulse_openapi_convert"));
+        assert!(PREPARE_AND_SNIPPET_TOOLS.contains(&"pulse_format_unified"));
+    }
+
+    #[test]
+    fn catalog_lists_analytics_validate() {
+        assert!(ANALYTICS_AND_VALIDATE_TOOLS.contains(&"pulse_validate_schema"));
+        assert!(ANALYTICS_AND_VALIDATE_TOOLS.contains(&"pulse_sse_summarize"));
+        assert!(ANALYTICS_AND_VALIDATE_TOOLS.contains(&"pulse_graphql_examples"));
+        assert!(ANALYTICS_AND_VALIDATE_TOOLS.contains(&"pulse_graphql_validate"));
+        assert!(ANALYTICS_AND_VALIDATE_TOOLS.contains(&"pulse_diff_raw"));
+        assert!(ANALYTICS_AND_VALIDATE_TOOLS.contains(&"pulse_redact"));
+    }
+
+    #[test]
+    fn catalog_lists_workspace_engine() {
+        assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_workspace_save"));
+        assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_inherit"));
+        assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_workspace_export_openapi"));
+        assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_secrets_keys"));
     }
 
     #[test]
     fn catalog_has_no_duplicates() {
         let mut seen = std::collections::HashSet::new();
-        for name in STREAM_AND_CONTRACT_TOOLS
-            .iter()
-            .chain(GIT_MEMORY_RAG_TOOLS.iter())
-            .chain(PREPARE_AND_SNIPPET_TOOLS.iter())
-        {
-            assert!(seen.insert(*name), "duplicate tool {name}");
+        for name in all_catalog_tools() {
+            assert!(seen.insert(name), "duplicate tool {name}");
         }
     }
 }

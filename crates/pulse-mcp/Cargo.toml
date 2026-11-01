@@ -4,6 +4,10 @@ version = "2.5.0"
 edition = "2021"
 description = "Pulse MCP stdio server (Rust) — Git workspace + HTTP via pulse-core"
 
+[lib]
+name = "pulse_mcp"
+path = "src/lib.rs"
+
 [[bin]]
 name = "pulse-mcp"
 path = "src/main.rs"

@@ -817,6 +817,64 @@ def tool_unified_lines(arguments: dict) -> dict:
     return _text("unified_lines_json requires pulse_native — bun run pulse:cli:install", error=True)
 
 
+def tool_validate_schema(arguments: dict) -> dict:
+    instance = arguments.get("body") if arguments.get("body") is not None else arguments.get("instance")
+    schema = arguments.get("schema")
+    if instance is None or schema is None:
+        return _text("body/instance and schema are required", error=True)
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "validate_json_schema_json"):
+            errors = json.loads(
+                pulse_native.validate_json_schema_json(
+                    json.dumps(instance) if not isinstance(instance, str) else instance,
+                    json.dumps(schema) if not isinstance(schema, str) else schema,
+                )
+            )
+            ok = len(errors) == 0
+            return _json({"ok": ok, "errors": errors}, error=not ok)
+    except ImportError:
+        pass
+    return _text("validate_json_schema_json requires pulse_native — bun run pulse:cli:install", error=True)
+
+
+def tool_sse_summarize(arguments: dict) -> dict:
+    text_doc = str(arguments.get("text") or "")
+    if not text_doc:
+        return _text("text is required", error=True)
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "summarize_sse_json"):
+            return _json(json.loads(pulse_native.summarize_sse_json(text_doc)))
+    except ImportError:
+        pass
+    return _text("summarize_sse_json requires pulse_native — bun run pulse:cli:install", error=True)
+
+
+def tool_graphql_examples(arguments: dict) -> dict:
+    body = arguments.get("body")
+    if body is None:
+        return _text("body is required (introspection JSON)", error=True)
+    limit = arguments.get("limit")
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "graphql_example_queries_json"):
+            raw = pulse_native.graphql_example_queries_json(
+                body if isinstance(body, str) else json.dumps(body),
+                int(limit) if limit is not None else None,
+            )
+            return _json({"examples": json.loads(raw)})
+    except ImportError:
+        pass
+    return _text(
+        "graphql_example_queries_json requires pulse_native — bun run pulse:cli:install",
+        error=True,
+    )
+
+
 def tool_snippet(arguments: dict) -> dict:
     payload = arguments.get("request")
     if isinstance(payload, str):
@@ -1469,6 +1527,9 @@ TOOLS: dict[str, Callable[[dict], dict]] = {
     "pulse_json_path": tool_json_path,
     "pulse_pretty": tool_pretty,
     "pulse_unified_lines": tool_unified_lines,
+    "pulse_validate_schema": tool_validate_schema,
+    "pulse_sse_summarize": tool_sse_summarize,
+    "pulse_graphql_examples": tool_graphql_examples,
     "pulse_help": tool_help,
 }
 
@@ -2201,6 +2262,36 @@ TOOL_DEFS = [
             "properties": {
                 "seed": {"type": "string"},
                 "limit": {"type": "integer", "default": 6},
+            },
+        },
+    },
+    {
+        "name": "pulse_validate_schema",
+        "description": "Validate a JSON instance against a JSON Schema (pulse_native).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["schema"],
+            "properties": {"body": {}, "instance": {}, "schema": {}},
+        },
+    },
+    {
+        "name": "pulse_sse_summarize",
+        "description": "Summarize a pasted SSE document (event counts, latest id/retry).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["text"],
+            "properties": {"text": {"type": "string"}},
+        },
+    },
+    {
+        "name": "pulse_graphql_examples",
+        "description": "Build example GraphQL operations from an introspection body.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["body"],
+            "properties": {
+                "body": {"type": "string"},
+                "limit": {"type": "integer", "default": 8},
             },
         },
     },

@@ -60,6 +60,9 @@ class McpProtocolTests(unittest.TestCase):
         self.assertIn("pulse_pretty", names)
         self.assertIn("pulse_unified_lines", names)
         self.assertIn("pulse_rag_prune", names)
+        self.assertIn("pulse_validate_schema", names)
+        self.assertIn("pulse_sse_summarize", names)
+        self.assertIn("pulse_graphql_examples", names)
 
     def test_mcp_paths_are_posix(self) -> None:
         self.assertEqual(

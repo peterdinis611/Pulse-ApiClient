@@ -10,7 +10,7 @@ pub struct DiffRow {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PathChange {
     pub path: String,
     pub kind: &'static str,

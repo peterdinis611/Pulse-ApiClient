@@ -488,7 +488,7 @@ Cursor (and other MCP clients) call the Pulse engine over stdio via one Python s
 
 - Project config: `.cursor/mcp.json` launches **pulse** only (`python/pulse_mcp.py`) — covers OpenAPI/HAR plus YAML workspace tools
 - In-app **MCP** page (left rail) walks through setup, example prompts, tools, resources, and confirm safety
-- Optional Rust twin: `cargo run -p pulse-mcp` (workspace tools + run_tests / pre_request / run_collection / openapi_list / mock_start/stop)
+- Optional Rust twin: `cargo run -p pulse-mcp` (modular lib: protocol/prompts/resources/tools; workspace + validate/diff/sse/graphql/agent + MCP prompts)
 - Set `PULSE_WORKSPACE` to the same Git folder the desktop attached
 - Resources: `pulse://examples/pets.json`, `pulse://last-run`, `pulse://openapi/{file}`, `pulse://out/{file}`, `pulse://workspace/requests|environments|history|pending`, `pulse://workspace/request/{id}`
 - Tools: pulse_workspace_*, pulse_send, pulse_run_collection, pulse_bench, pulse_write_collection, pulse_pre_request, pulse_interpolate, pulse_run_tests, pulse_openapi, pulse_har, pulse_schema, pulse_diff, pulse_export_openapi, pulse_graphql, pulse_curl, pulse_agent (local intents, no LLM), pulse_snippet (curl/fetch/httpie/python/axios/okhttp/reqwest/swift), pulse_mock_start/stop, pulse_last_run, pulse_validate_run, pulse_contract, pulse_junit, pulse_help
@@ -527,7 +527,7 @@ Shared engine under crates/ — pulse-core modules, pulse-native (PyO3), pulse-m
 - `pulse-core` · `git_cmd` — status / add / commit / diff-stat porcelain wrappers
 - `pulse-core` · `agent` / `agent_memory` / `agent_rag` — offline intent router + execute, facts YAML, TF-IDF RAG index over history+facts
 - `pulse-native` — JSON-string PyO3 surface: interpolate, prepare_request, apply_path_params, run_tests, run_pre_request, run_collection_json, send_once_json, workspace load/save/init/migrate/contract/pending/history/delete_request, git status/add/commit/diff-stat, SSE parse/filter/summarize/collect, GraphQL + graphql-ws + example queries, mock start/stop, curl parse/format, OpenAPI convert/list/export, snippet, schema/diff/pretty/unified_lines/json_path, `route_agent_json` / `run_agent_json` (document + diff bodies + http_payload), memory + RAG search/related/prune/reindex
-- `pulse-mcp` — Rust stdio MCP twin on pulse-core: workspace CRUD/send/search, contract, interpolate, tests, collection, openapi_list/convert/export, mock, curl/format_curl/snippet, sse/graphql, prepare/path_params/json_path/pretty/unified_lines, agent (+ document/diff/payload), git, memory/RAG (+ prune); default Cursor entry remains Python `pulse`
+- `pulse-mcp` — Rust stdio MCP twin (`lib` + thin bin): protocol/prompts/resources/tools; workspace CRUD/send/save/export_openapi/history_append/request_yaml, inherit/merge_vars/secrets_keys/is_mutating, contract, tests, collection, openapi_list/convert/export, mock, curl/snippet, sse/graphql (+ examples/validate/errors), prepare/path/json_path/pretty/unified/diff_raw, validate_schema/json_assert/diff_report/paths/sse_summarize/redact/pending_write, agent, git, memory (+ markdown/prune) / RAG (+ upsert/remove/context/prune), MCP prompts; default Cursor entry remains Python `pulse`
 - `pulse-contract` — `cargo run -p pulse-core --bin pulse-contract -- <workspace>` (or CLI `contract`)
 
 **How to**
