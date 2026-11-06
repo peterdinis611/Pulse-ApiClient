@@ -78,6 +78,24 @@ pub const WORKSPACE_ENGINE_TOOLS: &[&str] = &[
     "pulse_parse_remember",
 ];
 
+/// Python MCP parity: bench / HAR / collections / junit / last-run / OpenAPI file flows.
+pub const PYTHON_PARITY_TOOLS: &[&str] = &[
+    "pulse_bench",
+    "pulse_har",
+    "pulse_import_collection",
+    "pulse_export_collection",
+    "pulse_write_collection",
+    "pulse_openapi",
+    "pulse_export_openapi",
+    "pulse_workspace_import_openapi",
+    "pulse_junit",
+    "pulse_last_run",
+    "pulse_validate_run",
+    "pulse_filter_sse",
+    "pulse_route_agent",
+    "pulse_pretty_sorted",
+];
+
 /// Every named catalog group (for help + tests).
 pub fn all_catalog_tools() -> Vec<&'static str> {
     STREAM_AND_CONTRACT_TOOLS
@@ -86,6 +104,7 @@ pub fn all_catalog_tools() -> Vec<&'static str> {
         .chain(PREPARE_AND_SNIPPET_TOOLS.iter())
         .chain(ANALYTICS_AND_VALIDATE_TOOLS.iter())
         .chain(WORKSPACE_ENGINE_TOOLS.iter())
+        .chain(PYTHON_PARITY_TOOLS.iter())
         .copied()
         .collect()
 }
@@ -143,6 +162,15 @@ mod tests {
         assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_inherit"));
         assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_workspace_export_openapi"));
         assert!(WORKSPACE_ENGINE_TOOLS.contains(&"pulse_secrets_keys"));
+    }
+
+    #[test]
+    fn catalog_lists_python_parity() {
+        assert!(PYTHON_PARITY_TOOLS.contains(&"pulse_bench"));
+        assert!(PYTHON_PARITY_TOOLS.contains(&"pulse_har"));
+        assert!(PYTHON_PARITY_TOOLS.contains(&"pulse_junit"));
+        assert!(PYTHON_PARITY_TOOLS.contains(&"pulse_last_run"));
+        assert!(PYTHON_PARITY_TOOLS.contains(&"pulse_route_agent"));
     }
 
     #[test]

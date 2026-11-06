@@ -1,21 +1,26 @@
 pub mod agent;
 pub mod agent_memory;
 pub mod agent_rag;
+pub mod bench;
 pub mod collection_run;
+pub mod collections_transfer;
 pub mod contract;
 pub mod curl;
 pub mod git_cmd;
 pub mod graphql;
 pub mod graphql_ws;
+pub mod har;
 pub mod inherit;
 pub mod json_assertions;
 pub mod json_diff;
 pub mod json_path;
 pub mod json_schema;
+pub mod junit;
 pub mod mock_server;
 pub mod openapi_ops;
 pub mod path_params;
 pub mod prepare;
+pub mod report;
 pub mod script_engine;
 pub mod secrets;
 pub mod simple_http;
@@ -37,14 +42,22 @@ pub use agent_memory::{
 };
 pub use agent_rag::{
     doc_from_history_entry, doc_from_request_history, docs_from_request_rows,
-    format_rag_context_block, format_rag_hits_markdown, parse_hybrid_query, prune_rag_index,
-    rag_index_path, rebuild_rag_index, related_context, remove_rag_docs, search_documents,
-    search_rag, upsert_rag_docs, upsert_rag_document, HybridFilters, RagDocument, RagHit,
+    format_rag_context_block, format_rag_hits_markdown, load_rag_docs, parse_hybrid_query,
+    prune_rag_index, rag_index_path, rebuild_rag_index, related_context, remove_rag_docs,
+    search_documents, search_rag, upsert_rag_docs, upsert_rag_document, HybridFilters, RagDocument,
+    RagHit,
 };
+pub use bench::{compare_bench, run_bench, run_bench_with_progress};
 pub use collection_run::{
     run_collection, run_collection_with_progress, CollectionRunInput, CollectionRunResult, CollectionRunStep,
 };
+pub use collections_transfer::{
+    detect_format as detect_collection_format, export_collection, import_collection,
+};
 pub use curl::{curl_to_payload, payload_to_curl};
+pub use har::{har_to_pulse, history_to_har, pulse_to_har};
+pub use junit::to_junit;
+pub use report::{summarize_run, summarize_run_value};
 pub use git_cmd::{git_add, git_commit, git_diff_stat, git_status, GitFileStatus, GitStatus};
 pub use graphql::{
     build_body as build_graphql_body, build_body_raw as build_graphql_body_raw,
@@ -54,8 +67,8 @@ pub use graphql::{
     summarize_schema as summarize_graphql_schema, validate as validate_graphql, INTROSPECTION_QUERY,
 };
 pub use mock_server::{
-    routes_from_saved_requests, start_mock_server, start_mock_server_with_delay, MockRoute, MockServer,
-    MockServerHandle, LOCKED_MOCK_PORT,
+    routes_from_saved_requests, start_mock_server, start_mock_server_on, start_mock_server_with_delay,
+    MockRoute, MockServer, MockServerHandle, LOCKED_MOCK_PORT,
 };
 pub use test_runner::{
     read_json_path, run_http_tests, run_pre_request_script, run_pre_request_script_with_env, EnvMutation,
@@ -64,7 +77,8 @@ pub use test_runner::{
 pub use contract::{breaking_diff, check_workspace, compare_to_schema, ContractReport};
 pub use json_diff::{
     compare as diff_compare, compare_raw as diff_compare_raw, compare_raw_report as diff_compare_raw_report,
-    compare_report as diff_compare_report, path_changes as diff_path_changes, pretty_any, unified_lines,
+    compare_report as diff_compare_report, path_changes as diff_path_changes, pretty_any,
+    pretty_any_sorted, unified_lines,
 };
 pub use json_schema::validate_json as validate_json_schema;
 pub use openapi_ops::{convert as openapi_convert, export_spec as openapi_export_spec, list_operations as openapi_list_operations};

@@ -890,6 +890,180 @@ pub(crate) fn tools() -> Value {
                 "properties": { "raw": { "type": "string" } }
             }
         },
+
+        {
+            "name": "pulse_bench",
+            "description": "Repeat a collection run and compare p95 against baseline/budget",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "collectionId": { "type": "string" },
+                    "envName": { "type": "string" },
+                    "repeats": { "type": "integer", "default": 5 },
+                    "factor": { "type": "number", "default": 1.2 },
+                    "p95Budget": { "type": "number" },
+                    "baseline": {},
+                    "confirm": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_har",
+            "description": "Import a HAR file into a Pulse dump (or export=true for reverse)",
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "name": { "type": "string" },
+                    "inline": { "type": "boolean" },
+                    "export": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_import_collection",
+            "description": "Import Postman/Bruno/Insomnia collection into a Pulse dump",
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "format": { "type": "string", "enum": ["auto", "postman", "bruno", "insomnia"] },
+                    "name": { "type": "string" },
+                    "inline": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_export_collection",
+            "description": "Export a Pulse dump to postman|bruno|insomnia",
+            "inputSchema": {
+                "type": "object",
+                "required": ["format"],
+                "properties": {
+                    "format": { "type": "string", "enum": ["postman", "bruno", "insomnia"] },
+                    "collection": {},
+                    "path": { "type": "string" },
+                    "name": { "type": "string" },
+                    "inline": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_write_collection",
+            "description": "Write a Pulse dump JSON to PULSE_OUT / .pulse/out",
+            "inputSchema": {
+                "type": "object",
+                "required": ["collection"],
+                "properties": {
+                    "collection": {},
+                    "name": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "pulse_openapi",
+            "description": "Convert an OpenAPI/Swagger file into a Pulse dump",
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "name": { "type": "string" },
+                    "inline": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_export_openapi",
+            "description": "Export a Pulse dump / file as OpenAPI 3.0 (alias of pulse_openapi_export)",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "collection": {},
+                    "payload": {},
+                    "path": { "type": "string" },
+                    "name": { "type": "string" },
+                    "inline": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_workspace_import_openapi",
+            "description": "Import OpenAPI ops into PULSE_WORKSPACE as YAML requests",
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "collection": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "pulse_junit",
+            "description": "Write JUnit XML from last run or a result object",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "result": {},
+                    "suiteName": { "type": "string" },
+                    "name": { "type": "string" },
+                    "inline": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_last_run",
+            "description": "Return the last collection run (summary by default, full=true for raw)",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "full": { "type": "boolean" } }
+            }
+        },
+        {
+            "name": "pulse_validate_run",
+            "description": "Validate last-run steps against responseSchema (or body+schema)",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "result": {},
+                    "body": {},
+                    "schema": {}
+                }
+            }
+        },
+        {
+            "name": "pulse_filter_sse",
+            "description": "Parse SSE text and optionally filter by event name",
+            "inputSchema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                    "text": { "type": "string" },
+                    "event": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "pulse_route_agent",
+            "description": "Route agent input to an intent without executing it",
+            "inputSchema": {
+                "type": "object",
+                "required": ["input"],
+                "properties": { "input": { "type": "string" } }
+            }
+        },
+        {
+            "name": "pulse_pretty_sorted",
+            "description": "Pretty-print JSON with sorted object keys",
+            "inputSchema": {
+                "type": "object",
+                "required": ["raw"],
+                "properties": { "raw": { "type": "string" } }
+            }
+        },
         {
             "name": "pulse_help",
             "description": "List Pulse MCP tools, prompts, and workspace resources",

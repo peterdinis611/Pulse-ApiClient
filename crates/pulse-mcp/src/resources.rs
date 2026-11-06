@@ -1,19 +1,46 @@
-//! MCP resources for the Git workspace.
+//! MCP resources for the Git workspace + last-run.
+use crate::last_run::load_last_run;
+use crate::out_io::out_dir;
 use crate::util::{find_saved, workspace_root};
 use pulse_core::git_status;
 use pulse_core::list_facts;
+use pulse_core::summarize_run_value;
 use pulse_core::workspace_fs::{list_pending, load_workspace, read_agent_history};
 use serde_json::{json, Value};
 
 pub(crate) fn workspace_resources(root: &str) -> Vec<Value> {
     let mut resources = vec![
+        json!({"uri": "pulse://last-run", "name": "last-run", "mimeType": "application/json", "description": "Most recent collection run"}),
         json!({"uri": "pulse://workspace/requests", "name": "workspace-requests", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/environments", "name": "workspace-environments", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/history", "name": "workspace-history", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/pending", "name": "workspace-pending", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/memory", "name": "workspace-memory", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/git", "name": "workspace-git", "mimeType": "application/json"}),
+        json!({"uri": "pulse://workspace/rag", "name": "workspace-rag", "mimeType": "application/json", "description": "RAG index summary"}),
     ];
+    let out = out_dir();
+    if out.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(&out) {
+            for entry in entries.flatten().take(40) {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if name.starts_with('.') || name == "last-run.json" {
+                    continue;
+                }
+                resources.push(json!({
+                    "uri": format!("pulse://out/{name}"),
+                    "name": name,
+                    "mimeType": "application/json"
+                }));
+            }
+        }
+    }
     if let Ok(payload) = load_workspace(root) {
         for item in payload.collections.iter().take(50) {
             resources.push(json!({
@@ -27,6 +54,30 @@ pub(crate) fn workspace_resources(root: &str) -> Vec<Value> {
 }
 
 pub(crate) fn read_workspace_resource(uri: &str) -> Result<Value, String> {
+    if uri == "pulse://last-run" {
+        let contents = match load_last_run() {
+            Some(value) => summarize_run_value(&value),
+            None => return Err("No last run yet".into()),
+        };
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&contents).unwrap_or_default()
+            }]
+        }));
+    }
+    if let Some(name) = uri.strip_prefix("pulse://out/") {
+        let path = out_dir().join(name);
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": text
+            }]
+        }));
+    }
     let root = workspace_root()?;
     let contents = if uri == "pulse://workspace/requests" {
         let payload = load_workspace(&root)?;
@@ -46,6 +97,11 @@ pub(crate) fn read_workspace_resource(uri: &str) -> Result<Value, String> {
         serde_json::to_value(list_facts(&root, None)?).unwrap_or(Value::Null)
     } else if uri == "pulse://workspace/git" {
         serde_json::to_value(git_status(&root)?).unwrap_or(Value::Null)
+    } else if uri == "pulse://workspace/rag" {
+        match pulse_core::load_rag_docs(&root) {
+            Ok(docs) => json!({ "documents": docs.len() }),
+            Err(error) => return Err(error),
+        }
     } else if let Some(id) = uri.strip_prefix("pulse://workspace/request/") {
         let payload = load_workspace(&root)?;
         match find_saved(&payload, id) {
@@ -63,4 +119,3 @@ pub(crate) fn read_workspace_resource(uri: &str) -> Result<Value, String> {
         }]
     }))
 }
-

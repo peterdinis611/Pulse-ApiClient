@@ -3620,6 +3620,7 @@ version = "2.5.0"
 dependencies = [
  "pulse-core",
  "serde_json",
+ "serde_yaml",
  "tokio",
 ]
 

@@ -2,7 +2,7 @@
 use super::tools;
 use crate::catalog::{
     ANALYTICS_AND_VALIDATE_TOOLS, GIT_MEMORY_RAG_TOOLS, PREPARE_AND_SNIPPET_TOOLS,
-    STREAM_AND_CONTRACT_TOOLS, WORKSPACE_ENGINE_TOOLS,
+    PYTHON_PARITY_TOOLS, STREAM_AND_CONTRACT_TOOLS, WORKSPACE_ENGINE_TOOLS,
 };
 use crate::prompts::list_prompts;
 use crate::resources::workspace_resources;
@@ -141,7 +141,22 @@ pub(crate) async fn send_and_record(mut payload: HttpRequestPayload, request_met
     }
 }
 
-pub(crate) async fn dispatch_tool(name: &str, arguments: &Value) -> Value {
+pub(crate) async fn dispatch_tool(
+    name: &str,
+    arguments: &Value,
+    progress: &crate::notify::ProgressToken,
+) -> Value {
+    if let Some(result) = super::parity::dispatch_parity(name, arguments, progress).await {
+        return result;
+    }
+    // Naming aliases (Python ↔ Rust)
+    if name == "pulse_openapi_export" {
+        if let Some(result) =
+            super::parity::dispatch_parity("pulse_export_openapi", arguments, progress).await
+        {
+            return result;
+        }
+    }
     match name {
         "pulse_agent" => {
             let input = arg_str(arguments, "input");
@@ -208,6 +223,7 @@ pub(crate) async fn dispatch_tool(name: &str, arguments: &Value) -> Value {
                 "workspaceEngineTools".into(),
                 json!(WORKSPACE_ENGINE_TOOLS),
             );
+            catalog.insert("pythonParityTools".into(), json!(PYTHON_PARITY_TOOLS));
             catalog.insert("prompts".into(), json!(list_prompts()));
             catalog.insert(
                 "resources".into(),
@@ -1227,36 +1243,10 @@ pub(crate) async fn dispatch_tool(name: &str, arguments: &Value) -> Value {
             json_text(&serde_json::to_value(result).unwrap_or(Value::Null), false)
         }
         "pulse_run_collection" => {
-            let input = match collection_run_from_workspace(arguments) {
-                Ok(input) => input,
-                Err(error) => return text(error, true),
-            };
-            let mutating = input
-                .requests
-                .iter()
-                .any(|item| is_mutating_method(&item.request.method));
-            if mutating && !confirmed(arguments) {
-                return text(
-                    "Collection includes mutating methods — pass confirm=true to run.",
-                    true,
-                );
+            match super::parity::run_collection_once(arguments, progress).await {
+                Ok(value) => json_text(&value, false),
+                Err(error) => text(error, true),
             }
-            let result = run_collection(
-                input,
-                |payload| async move { send_once(payload).await },
-                Some(|payloads: Vec<HttpRequestPayload>| async move {
-                    let mut results = Vec::with_capacity(payloads.len());
-                    for payload in payloads {
-                        results.push(match send_once(payload).await {
-                            Ok(response) => (Some(response), None),
-                            Err(error) => (None, Some(error)),
-                        });
-                    }
-                    results
-                }),
-            )
-            .await;
-            json_text(&serde_json::to_value(result).unwrap_or(Value::Null), false)
         }
         "pulse_openapi_list" => {
             let spec = match arguments.get("spec") {
@@ -1270,34 +1260,7 @@ pub(crate) async fn dispatch_tool(name: &str, arguments: &Value) -> Value {
             let ops = list_operations(&spec);
             json_text(&serde_json::to_value(ops).unwrap_or(Value::Null), false)
         }
-        "pulse_mock_start" => {
-            let delay_ms = arguments
-                .get("delayMs")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
-            let routes: Result<Vec<MockRoute>, String> = if let Some(raw) = arguments.get("routes") {
-                serde_json::from_value(raw.clone()).map_err(|error| error.to_string())
-            } else {
-                workspace_root().and_then(|root| {
-                    load_workspace(&root).map(|payload| routes_from_saved_requests(&payload.collections))
-                })
-            };
-            let routes = match routes {
-                Ok(routes) if !routes.is_empty() => routes,
-                Ok(_) => return text("No mock routes (save response examples first)", true),
-                Err(error) => return text(error, true),
-            };
-            match start_mock_server_with_delay(routes, delay_ms).await {
-                Ok(server) => {
-                    let handle = server.handle.clone();
-                    if let Ok(mut guard) = MOCK_STATE.lock() {
-                        *guard = Some(server);
-                    }
-                    json_text(&serde_json::to_value(handle).unwrap_or(Value::Null), false)
-                }
-                Err(error) => text(error, true),
-            }
-        }
+        "pulse_mock_start" => super::parity::mock_start_on_port(arguments).await,
         "pulse_mock_stop" => {
             if let Ok(mut guard) = MOCK_STATE.lock() {
                 if let Some(mut server) = guard.take() {

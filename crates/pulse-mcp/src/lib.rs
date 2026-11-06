@@ -2,6 +2,9 @@
 #![recursion_limit = "512"]
 
 mod catalog;
+mod last_run;
+mod notify;
+mod out_io;
 mod prompts;
 mod protocol;
 mod resources;
@@ -11,9 +14,10 @@ mod util;
 
 pub use catalog::{
     all_catalog_tools, ANALYTICS_AND_VALIDATE_TOOLS, GIT_MEMORY_RAG_TOOLS, PREPARE_AND_SNIPPET_TOOLS,
-    STREAM_AND_CONTRACT_TOOLS, WORKSPACE_ENGINE_TOOLS,
+    PYTHON_PARITY_TOOLS, STREAM_AND_CONTRACT_TOOLS, WORKSPACE_ENGINE_TOOLS,
 };
 
+use notify::progress_token_from_message;
 use protocol::handle;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
@@ -41,7 +45,8 @@ pub async fn serve() {
                 .pointer("/params/arguments")
                 .cloned()
                 .unwrap_or(json!({}));
-            let result = dispatch_tool(name, &arguments).await;
+            let progress = progress_token_from_message(&message);
+            let result = dispatch_tool(name, &arguments, &progress).await;
             let _ = writeln!(
                 stdout,
                 "{}",

@@ -161,6 +161,26 @@ fn render_prompt(name: &str, arguments: &Value) -> Result<Vec<Value>, String> {
                 "Call pulse_rag_context with query=`{q}` and return the markdown block as-is."
             ))]
         }
+        "bench_collection" => {
+            let cid = arg(arguments, "collectionId");
+            let mut s = String::from(
+                "Call pulse_bench (repeats=5). Mutating methods need confirm=true. Summarize p95 and errors.",
+            );
+            if !cid.is_empty() {
+                s.push_str(&format!(" collectionId=`{cid}`."));
+            }
+            vec![user_text(s)]
+        }
+        "har_import" => {
+            let path = arg(arguments, "path");
+            vec![user_text(format!(
+                "Call pulse_har with path=`{}` then summarize request count.",
+                if path.is_empty() { "…" } else { &path }
+            ))]
+        }
+        "contract_after_run" => vec![user_text(
+            "1. Call pulse_run_collection (confirm if mutating).\n2. Call pulse_validate_run.\n3. Call pulse_contract.\nReport failures briefly.",
+        )],
         _ => return Err(format!("Unknown prompt: {name}")),
     })
 }
@@ -303,5 +323,28 @@ static PROMPTS: &[PromptDef] = &[
             description: "Search query",
             required: true,
         }],
+    },
+    PromptDef {
+        name: "bench_collection",
+        description: "Benchmark a workspace collection and summarize p95.",
+        arguments: &[PromptArg {
+            name: "collectionId",
+            description: "Collection id or name",
+            required: false,
+        }],
+    },
+    PromptDef {
+        name: "har_import",
+        description: "Import a HAR file into a Pulse dump.",
+        arguments: &[PromptArg {
+            name: "path",
+            description: "Path to .har file",
+            required: true,
+        }],
+    },
+    PromptDef {
+        name: "contract_after_run",
+        description: "Run collection, validate schemas, then workspace contract.",
+        arguments: &[],
     },
 ];
