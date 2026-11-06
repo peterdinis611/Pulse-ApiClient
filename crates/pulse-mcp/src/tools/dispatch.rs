@@ -8,8 +8,8 @@ use crate::prompts::list_prompts;
 use crate::resources::workspace_resources;
 use crate::state::MOCK_STATE;
 use crate::util::{
-    arg_str, chrono_like_id, collection_run_from_workspace, confirmed, extra_vars, find_saved,
-    http_from_args, http_payload_from_args, json_text, merged_vars, now_rfc3339, parse_memory_scope,
+    arg_str, chrono_like_id, confirmed, extra_vars, find_saved, http_from_args,
+    http_payload_from_args, json_text, merged_vars, now_rfc3339, parse_memory_scope,
     response_from_args, text, value_to_string, workspace_root,
 };
 use pulse_core::apply_path_params;
@@ -63,16 +63,13 @@ use pulse_core::read_json_path;
 use pulse_core::rebuild_rag_index;
 use pulse_core::related_context;
 use pulse_core::remove_rag_docs;
-use pulse_core::routes_from_saved_requests;
 use pulse_core::run_agent;
-use pulse_core::run_collection;
 use pulse_core::run_http_tests;
 use pulse_core::run_pre_request_script_with_env;
 use pulse_core::search_facts;
 use pulse_core::search_rag;
 use pulse_core::secrets::{redact_json, secret_keys};
 use pulse_core::simple_http::send_once;
-use pulse_core::start_mock_server_with_delay;
 use pulse_core::substitute_variables;
 use pulse_core::summarize_graphql_schema;
 use pulse_core::summarize_sse_events;
@@ -94,7 +91,6 @@ use pulse_core::ws_close_code_label;
 use pulse_core::AgentExecuteOptions;
 use pulse_core::INTROSPECTION_QUERY;
 use pulse_core::MemoryScope;
-use pulse_core::MockRoute;
 use pulse_core::RagDocument;
 use pulse_core::SseCollectOptions;
 use pulse_core::UpsertFactInput;

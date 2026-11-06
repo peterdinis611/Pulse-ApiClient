@@ -263,7 +263,7 @@ fn tool_export_collection(arguments: &Value) -> Value {
     }
     let payload = if let Some(raw) = arguments.get("collection") {
         match raw {
-            Value::String(text) => match serde_json::from_str(text) {
+            Value::String(raw) => match serde_json::from_str(raw) {
                 Ok(value) => value,
                 Err(error) => return text(error.to_string(), true),
             },
@@ -303,7 +303,7 @@ fn tool_write_collection(arguments: &Value) -> Value {
         return text("collection must be a Pulse export JSON object", true);
     };
     let payload = match raw {
-        Value::String(text) => match serde_json::from_str(text) {
+        Value::String(raw) => match serde_json::from_str(raw) {
             Ok(value) => value,
             Err(error) => return text(error.to_string(), true),
         },
@@ -365,7 +365,7 @@ fn tool_export_openapi(arguments: &Value) -> Value {
     let payload =
         if let Some(raw) = arguments.get("collection").or_else(|| arguments.get("payload")) {
             match raw {
-                Value::String(text) => match serde_json::from_str(text) {
+                Value::String(raw) => match serde_json::from_str(raw) {
                     Ok(value) => value,
                     Err(error) => return text(error.to_string(), true),
                 },
@@ -460,7 +460,7 @@ fn tool_workspace_import_openapi(arguments: &Value) -> Value {
 fn tool_junit(arguments: &Value) -> Value {
     let result = if let Some(raw) = arguments.get("result") {
         match raw {
-            Value::String(text) => match serde_json::from_str(text) {
+            Value::String(raw) => match serde_json::from_str(raw) {
                 Ok(value) => value,
                 Err(error) => return text(error.to_string(), true),
             },
@@ -540,7 +540,7 @@ fn tool_validate_run(arguments: &Value) -> Value {
     }
     let result = if let Some(raw) = arguments.get("result") {
         match raw {
-            Value::String(text) => match serde_json::from_str(text) {
+            Value::String(raw) => match serde_json::from_str(raw) {
                 Ok(value) => value,
                 Err(error) => return text(error.to_string(), true),
             },

@@ -1483,6 +1483,7 @@ TOOLS: dict[str, Callable[[dict], dict]] = {
     "pulse_schema": tool_schema,
     "pulse_diff": tool_diff,
     "pulse_export_openapi": tool_export_openapi,
+    "pulse_openapi_export": tool_export_openapi,
     "pulse_graphql": tool_graphql,
     "pulse_curl": tool_curl,
     "pulse_format_curl": tool_format_curl,

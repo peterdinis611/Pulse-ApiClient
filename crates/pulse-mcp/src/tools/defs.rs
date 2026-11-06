@@ -428,11 +428,12 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "pulse_mock_start",
-            "description": "Start the local mock on 127.0.0.1:4010 from workspace examples or explicit routes. Each MockRoute may include matchQuery, matchHeaders, and matchBodyIncludes matchers.",
+            "description": "Start the local mock (default 127.0.0.1:4010, optional port) from workspace examples or explicit routes. Each MockRoute may include matchQuery, matchHeaders, and matchBodyIncludes matchers.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "delayMs": { "type": "integer", "default": 0 },
+                    "port": { "type": "integer", "description": "Optional bind port (default 4010; 0 = ephemeral)" },
                     "routes": {
                         "type": "array",
                         "description": "Optional MockRoute[]: method, path, status, body, contentType, headers, exampleName, matchQuery[{key,value}], matchHeaders[{key,value}], matchBodyIncludes"
