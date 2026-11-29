@@ -1,14 +1,18 @@
 //! Postman / Bruno / Insomnia ↔ Pulse dump (import-focused parity with Python MCP).
 
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+static UID_COUNTER: AtomicU64 = AtomicU64::new(0);
+
 fn uid(prefix: &str) -> String {
-    let ms = SystemTime::now()
+    let ns = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("{prefix}_{ms}")
+    let seq = UID_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}_{ns}_{seq}")
 }
 
 fn kv(key: &str, value: &str, enabled: bool) -> Value {
@@ -162,6 +166,85 @@ fn postman_query(url: &Value) -> Vec<Value> {
             )
         })
         .collect()
+}
+
+fn parse_headers(rows: Option<&Value>) -> Vec<Value> {
+    rows.and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .map(|item| {
+            kv(
+                item.get("key")
+                    .or_else(|| item.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+                item.get("value").and_then(|v| v.as_str()).unwrap_or(""),
+                item.get("disabled") != Some(&Value::Bool(true))
+                    && item.get("enabled") != Some(&Value::Bool(false)),
+            )
+        })
+        .collect()
+}
+
+fn parse_query(rows: Option<&Value>) -> Vec<Value> {
+    parse_headers(rows)
+}
+
+fn body_from_request(request: &Value) -> (&'static str, String, Vec<Value>) {
+    // Covers common Bruno/Insomnia/Postman-ish shapes.
+    if let Some(graphql) = request.get("graphql") {
+        let query = graphql
+            .get("query")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if !query.is_empty() {
+            return ("graphql", query, Vec::new());
+        }
+    }
+    if let Some(raw) = request
+        .get("body")
+        .and_then(|b| b.get("text").or_else(|| b.get("raw")))
+        .and_then(|v| v.as_str())
+    {
+        let mode = request
+            .get("body")
+            .and_then(|b| b.get("mode"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if mode == "json" || raw.trim_start().starts_with('{') || raw.trim_start().starts_with('[') {
+            return ("json", raw.to_string(), Vec::new());
+        }
+        return ("raw", raw.to_string(), Vec::new());
+    }
+    if let Some(raw) = request.get("body").and_then(|v| v.as_str()) {
+        if raw.trim_start().starts_with('{') || raw.trim_start().starts_with('[') {
+            return ("json", raw.to_string(), Vec::new());
+        }
+        return ("raw", raw.to_string(), Vec::new());
+    }
+    if let Some(form) = request
+        .get("body")
+        .and_then(|b| b.get("form").or_else(|| b.get("params")))
+        .and_then(|v| v.as_array())
+    {
+        let form = form
+            .iter()
+            .map(|item| {
+                kv(
+                    item.get("key")
+                        .or_else(|| item.get("name"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(""),
+                    item.get("value").and_then(|v| v.as_str()).unwrap_or(""),
+                    item.get("disabled") != Some(&Value::Bool(true))
+                        && item.get("enabled") != Some(&Value::Bool(false)),
+                )
+            })
+            .collect();
+        return ("form", String::new(), form);
+    }
+    ("none", String::new(), Vec::new())
 }
 
 fn walk_postman_items(
@@ -331,22 +414,37 @@ pub fn import_bruno(raw: &str) -> Result<Value, String> {
             .or_else(|| request.get("name"))
             .and_then(|v| v.as_str())
             .unwrap_or("Request");
+        let headers = parse_headers(request.get("headers"));
+        let query = parse_query(request.get("query").or_else(|| request.get("params")));
+        let (body_kind, body, form) = body_from_request(&request);
+        let tests = request
+            .get("tests")
+            .or_else(|| request.get("testScript"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let pre_request = request
+            .get("preRequestScript")
+            .or_else(|| request.get("preRequest"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let api = json!({
             "id": uid("req"),
             "name": req_name,
             "protocol": "http",
             "method": method,
             "url": url,
-            "headers": [],
-            "query": [],
+            "headers": headers,
+            "query": query,
             "pathParams": [],
-            "bodyKind": "none",
-            "body": "",
-            "form": [],
+            "bodyKind": body_kind,
+            "body": body,
+            "form": form,
             "multipart": [],
             "auth": { "authType": "inherit" },
-            "tests": "",
-            "preRequestScript": ""
+            "tests": tests,
+            "preRequestScript": pre_request
         });
         requests.push(json!({
             "id": uid("saved"),
@@ -403,22 +501,25 @@ pub fn import_insomnia(raw: &str) -> Result<Value, String> {
             .get("name")
             .and_then(|v| v.as_str())
             .unwrap_or("Request");
+        let headers = parse_headers(item.get("headers"));
+        let query = parse_query(item.get("parameters"));
+        let (body_kind, body, form) = body_from_request(&item);
         let api = json!({
             "id": uid("req"),
             "name": req_name,
             "protocol": "http",
             "method": method,
             "url": url,
-            "headers": [],
-            "query": [],
+            "headers": headers,
+            "query": query,
             "pathParams": [],
-            "bodyKind": "none",
-            "body": "",
-            "form": [],
+            "bodyKind": body_kind,
+            "body": body,
+            "form": form,
             "multipart": [],
             "auth": { "authType": "inherit" },
-            "tests": "",
-            "preRequestScript": ""
+            "tests": item.get("tests").and_then(|v| v.as_str()).unwrap_or(""),
+            "preRequestScript": item.get("preRequestScript").and_then(|v| v.as_str()).unwrap_or("")
         });
         requests.push(json!({
             "id": uid("saved"),
@@ -571,5 +672,41 @@ pub fn export_collection(payload: &Value, format: &str) -> Result<String, String
             .map_err(|e| e.to_string())
         }
         other => Err(format!("format must be postman|bruno|insomnia, got {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn uid_is_unique_for_batch() {
+        let mut ids = HashSet::new();
+        for _ in 0..5_000 {
+            let id = uid("req");
+            assert!(ids.insert(id), "duplicate uid generated");
+        }
+    }
+
+    #[test]
+    fn import_bruno_maps_common_http_fields() {
+        let raw = r#"{
+            "name":"suite",
+            "items":[{"type":"http","name":"A","request":{
+                "method":"POST",
+                "url":"https://api.example.com/items",
+                "headers":[{"key":"x-token","value":"abc"}],
+                "query":[{"key":"q","value":"1"}],
+                "body":{"text":"{\"ok\":true}","mode":"json"},
+                "tests":"expect(true).toBe(true)"
+            }}]
+        }"#;
+        let imported = import_bruno(raw).expect("import");
+        let req = &imported["collections"][0]["request"];
+        assert_eq!(req["method"], "POST");
+        assert_eq!(req["bodyKind"], "json");
+        assert_eq!(req["headers"][0]["key"], "x-token");
+        assert_eq!(req["query"][0]["key"], "q");
     }
 }

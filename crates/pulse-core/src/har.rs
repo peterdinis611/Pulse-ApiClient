@@ -1,14 +1,18 @@
 //! HAR 1.2 → Pulse collection dump (and reverse helpers).
 
 use serde_json::{json, Map, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+static UID_COUNTER: AtomicU64 = AtomicU64::new(0);
+
 fn uid(prefix: &str) -> String {
-    let ms = SystemTime::now()
+    let ns = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("{prefix}_{ms}")
+    let seq = UID_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}_{ns}_{seq}")
 }
 
 fn kv(key: &str, value: &str) -> Value {

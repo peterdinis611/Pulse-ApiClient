@@ -12,6 +12,14 @@ pub(crate) fn out_dir() -> PathBuf {
     PathBuf::from(".pulse-out")
 }
 
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf()
+}
+
 fn slug(name: &str) -> String {
     let mut out = String::new();
     for ch in name.chars() {
@@ -67,9 +75,79 @@ pub(crate) fn read_json_file(path: &Path) -> Result<Value, String> {
 }
 
 pub(crate) fn resolve_path(raw: &str) -> Option<PathBuf> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
     let path = PathBuf::from(raw);
     if path.is_file() {
         return Some(path);
     }
+    let repo_relative = repo_root().join(raw);
+    if repo_relative.is_file() {
+        return Some(repo_relative);
+    }
     None
+}
+
+pub(crate) fn safe_out_file(name: &str) -> Result<PathBuf, String> {
+    if name.is_empty() || name.contains('\0') {
+        return Err("Invalid output file name".into());
+    }
+    if name.contains('/') || name.contains('\\') || name.contains("..") {
+        return Err("Nested or parent paths are not allowed".into());
+    }
+    let base = out_dir();
+    let base_abs = if base.is_absolute() {
+        base
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(base)
+    };
+    let candidate = base_abs.join(name);
+    if !candidate.starts_with(&base_abs) {
+        return Err("Path escapes output directory".into());
+    }
+    let candidate_abs = std::fs::canonicalize(&candidate).map_err(|_| "Output file not found")?;
+    let base_canon = std::fs::canonicalize(&base_abs).unwrap_or(base_abs);
+    if !candidate_abs.starts_with(&base_canon) {
+        return Err("Path escapes output directory".into());
+    }
+    if !candidate_abs.is_file() {
+        return Err("Output file not found".into());
+    }
+    Ok(candidate_abs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn safe_out_file_rejects_parent_segments() {
+        assert!(safe_out_file("../secret.txt").is_err());
+        assert!(safe_out_file("a/../../b.txt").is_err());
+    }
+
+    #[test]
+    fn safe_out_file_allows_existing_file_in_out_dir() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!("pulse-out-test-{unique}"));
+        std::fs::create_dir_all(&base).expect("create base dir");
+        std::env::set_var("PULSE_OUT", &base);
+        let file = base.join("ok.json");
+        std::fs::write(&file, "{}").expect("write file");
+        let resolved = safe_out_file("ok.json").expect("resolve file");
+        assert_eq!(
+            resolved,
+            std::fs::canonicalize(&file).expect("canonical output file")
+        );
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

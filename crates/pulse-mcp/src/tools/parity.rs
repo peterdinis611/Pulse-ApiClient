@@ -30,6 +30,57 @@ use pulse_core::workspace_fs::{load_workspace, save_request};
 use pulse_core::MockRoute;
 use serde_json::{json, Value};
 
+fn mean(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        0.0
+    } else {
+        values.iter().sum::<f64>() / values.len() as f64
+    }
+}
+
+fn stddev(values: &[f64]) -> f64 {
+    if values.len() < 2 {
+        return 0.0;
+    }
+    let m = mean(values);
+    let variance = values.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (values.len() - 1) as f64;
+    variance.sqrt()
+}
+
+fn percentile(values: &[f64], pct: f64) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let mut ordered = values.to_vec();
+    ordered.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    if ordered.len() == 1 {
+        return ordered[0];
+    }
+    let rank = (ordered.len() - 1) as f64 * (pct / 100.0);
+    let low = rank.floor() as usize;
+    let high = (low + 1).min(ordered.len() - 1);
+    let weight = rank - low as f64;
+    ordered[low] * (1.0 - weight) + ordered[high] * weight
+}
+
+fn timing_block(values: &[f64]) -> Value {
+    let min = if values.is_empty() {
+        0.0
+    } else {
+        values.iter().cloned().fold(f64::INFINITY, f64::min)
+    };
+    json!({
+        "count": values.len(),
+        "minMs": min,
+        "maxMs": values.iter().cloned().fold(0.0_f64, f64::max),
+        "meanMs": (mean(values) * 100.0).round() / 100.0,
+        "stddevMs": (stddev(values) * 100.0).round() / 100.0,
+        "p50Ms": (percentile(values, 50.0) * 100.0).round() / 100.0,
+        "p95Ms": (percentile(values, 95.0) * 100.0).round() / 100.0,
+        "p99Ms": (percentile(values, 99.0) * 100.0).round() / 100.0
+    })
+}
+
 pub(crate) async fn dispatch_parity(
     name: &str,
     arguments: &Value,
@@ -129,7 +180,8 @@ async fn tool_bench(arguments: &Value, progress: &ProgressToken) -> Value {
         _ => json!({}),
     };
     let mut collected = Vec::new();
-    let mut all_ms = Vec::new();
+    let mut all_step_ms = Vec::new();
+    let mut run_totals = Vec::new();
     let mut failed_runs = 0usize;
     for index in 0..repeats {
         match run_collection_once(arguments, progress).await {
@@ -149,8 +201,22 @@ async fn tool_bench(arguments: &Value, progress: &ProgressToken) -> Value {
                 if failed > 0 || http_errors > 0 {
                     failed_runs += 1;
                 }
-                if let Some(p95) = summary.pointer("/timing/p95Ms").and_then(|v| v.as_f64()) {
-                    all_ms.push(p95);
+                let steps = result
+                    .get("steps")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let step_ms: Vec<f64> = steps
+                    .iter()
+                    .filter_map(|step| {
+                        step.pointer("/response/totalMs")
+                            .or_else(|| step.pointer("/response/elapsedMs"))
+                            .and_then(|v| v.as_f64().or_else(|| v.as_u64().map(|n| n as f64)))
+                    })
+                    .collect();
+                all_step_ms.extend(step_ms.iter().copied());
+                if !step_ms.is_empty() {
+                    run_totals.push(step_ms.iter().sum());
                 }
                 collected.push(summary);
             }
@@ -162,11 +228,8 @@ async fn tool_bench(arguments: &Value, progress: &ProgressToken) -> Value {
         "failedRuns": failed_runs,
         "successRate": if repeats == 0 { 0.0 } else { ((repeats - failed_runs) as f64 / repeats as f64 * 10000.0).round() / 10000.0 },
         "ok": failed_runs == 0,
-        "timing": {
-            "p95Ms": all_ms.iter().cloned().fold(0.0_f64, f64::max),
-            "meanMs": if all_ms.is_empty() { 0.0 } else { all_ms.iter().sum::<f64>() / all_ms.len() as f64 },
-            "count": all_ms.len()
-        },
+        "timing": timing_block(&all_step_ms),
+        "runTotals": timing_block(&run_totals),
         "runs": collected
     });
     let errors = compare_bench(&report, &baseline, p95_budget, None, factor, Some(0));
