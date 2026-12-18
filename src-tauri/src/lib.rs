@@ -393,6 +393,16 @@ async fn run_collection(
 }
 
 #[tauri::command]
+async fn bench_run(
+    app: AppHandle,
+    state: State<'_, HttpState>,
+    input: CollectionRunInput,
+    repeats: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    collection_run::run_native_bench(&app, state.inner(), input, repeats.unwrap_or(5)).await
+}
+
+#[tauri::command]
 async fn exchange_oauth_token(
     request: oauth::OAuthTokenRequest,
 ) -> Result<oauth::OAuthTokenResponse, String> {
@@ -811,6 +821,7 @@ pub fn run() {
             run_http_tests,
             run_pre_request_script,
             run_collection,
+            bench_run,
             exchange_oauth_token,
             start_oauth_device_flow,
             contract_check_workspace,

@@ -253,6 +253,7 @@ export const FEATURE_DOC_SECTIONS: FeatureDocSection[] = [
       "Save, duplicate, delete, drag-and-drop requests and folders",
       "Nested folders; empty folders can be deleted",
       "Run collection — sequential when pre-request scripts or a data file exist, otherwise can batch",
+      "Bench collection (desktop) — repeat runs and show p50/p95/mean; progress in the explorer status strip",
       "Live progress in the explorer: request name, status, elapsed ms, and a bar (same events MCP already emits)",
       "Run folder — Play on a folder sends that folder and its nested requests only",
       "Data file — CSV or JSON, one row = one full iteration of the collection or folder",

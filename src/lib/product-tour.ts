@@ -1,4 +1,4 @@
-import { driver, type DriveStep } from "driver.js";
+import { driver, type DriveStep, type PopoverDOM } from "driver.js";
 import type { BuiltInLocale } from "@/lib/i18n";
 import { navigatePulse } from "@/lib/app-navigate";
 import { pickCopy, type LocaleCopy } from "@/lib/changelog";
@@ -149,6 +149,62 @@ function toDriveStep(step: TourStepDef, locale: BuiltInLocale): DriveStep {
   };
 }
 
+function padStep(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** Inject field-manual header + progress track into Driver's popover DOM. */
+export function enhanceDriverPopover(
+  popover: PopoverDOM,
+  opts: { index: number | undefined; total: number; locale: BuiltInLocale },
+): void {
+  const current = (opts.index ?? 0) + 1;
+  const total = Math.max(1, opts.total);
+  const progress = Math.round((current / total) * 100);
+  const kicker = opts.locale === "sk" ? "Prehliadka" : "Tour";
+
+  popover.wrapper.style.setProperty("--pulse-tour-progress", `${progress}%`);
+
+  let header = popover.wrapper.querySelector<HTMLElement>(".pulse-driver-header");
+  let track = popover.wrapper.querySelector<HTMLElement>(".pulse-driver-track");
+  let body = popover.wrapper.querySelector<HTMLElement>(".pulse-driver-body");
+
+  if (!body) {
+    body = document.createElement("div");
+    body.className = "pulse-driver-body";
+    const anchor = popover.title.parentElement === popover.wrapper ? popover.title : popover.footer;
+    popover.wrapper.insertBefore(body, anchor);
+    body.append(popover.title, popover.description);
+  } else if (popover.title.parentElement !== body) {
+    body.replaceChildren(popover.title, popover.description);
+  }
+
+  if (!header) {
+    header = document.createElement("div");
+    header.className = "pulse-driver-header";
+    header.innerHTML = `
+      <p class="pulse-driver-kicker"></p>
+      <span class="pulse-driver-step"></span>
+    `;
+    popover.wrapper.insertBefore(header, body);
+  }
+
+  if (!track) {
+    track = document.createElement("div");
+    track.className = "pulse-driver-track";
+    track.innerHTML = `<span class="pulse-driver-track__fill" aria-hidden="true"></span>`;
+    popover.wrapper.insertBefore(track, body);
+  }
+
+  const kickerEl = header.querySelector(".pulse-driver-kicker");
+  const stepEl = header.querySelector(".pulse-driver-step");
+  if (kickerEl) kickerEl.textContent = kicker;
+  if (stepEl) stepEl.textContent = `${padStep(current)} / ${padStep(total)}`;
+
+  const fill = track.querySelector<HTMLElement>(".pulse-driver-track__fill");
+  if (fill) fill.style.width = `${progress}%`;
+}
+
 export function stopProductTour(): void {
   active?.destroy();
   active = null;
@@ -158,21 +214,25 @@ export function startProductTour(ctx: ProductTourContext): void {
   stopProductTour();
   applyStepView(TOUR_STEPS[0], ctx);
 
+  const total = TOUR_STEPS.length;
   const instance = driver({
     steps: TOUR_STEPS.map((step) => toDriveStep(step, ctx.locale)),
     showProgress: true,
     animate: true,
     smoothScroll: true,
-    stagePadding: 10,
-    stageRadius: 8,
-    overlayColor: "oklch(0.16 0.03 210)",
-    overlayOpacity: 0.58,
+    stagePadding: 12,
+    stageRadius: 10,
+    overlayColor: "oklch(0.14 0.035 210)",
+    overlayOpacity: 0.62,
     allowClose: true,
     popoverClass: "pulse-driver-popover",
     progressText: "{{current}} / {{total}}",
     nextBtnText: ctx.locale === "sk" ? "Ďalej" : "Next",
     prevBtnText: ctx.locale === "sk" ? "Späť" : "Back",
     doneBtnText: ctx.locale === "sk" ? "Hotovo" : "Done",
+    onPopoverRender: (popover, { index }) => {
+      enhanceDriverPopover(popover, { index, total, locale: ctx.locale });
+    },
     onNextClick: (_element, _step, { driver: tour }) => {
       const index = tour.getActiveIndex() ?? 0;
       applyStepView(TOUR_STEPS[index + 1], ctx);

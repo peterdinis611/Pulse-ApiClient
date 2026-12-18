@@ -48,7 +48,7 @@ pub use agent_rag::{
     search_documents, search_rag, upsert_rag_docs, upsert_rag_document, HybridFilters, RagDocument,
     RagHit,
 };
-pub use bench::{compare_bench, run_bench, run_bench_with_progress};
+pub use bench::{aggregate_bench_runs, compare_bench, run_bench, run_bench_with_progress};
 pub use collection_run::{
     run_collection, run_collection_with_progress, CollectionRunInput, CollectionRunResult, CollectionRunStep,
 };
