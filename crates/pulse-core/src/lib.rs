@@ -11,6 +11,7 @@ pub mod graphql;
 pub mod graphql_ws;
 pub mod grpc;
 pub mod har;
+pub mod history_analytics;
 pub mod inherit;
 pub mod json_assertions;
 pub mod json_diff;
@@ -56,8 +57,19 @@ pub use collections_transfer::{
     detect_format as detect_collection_format, export_collection, import_collection,
 };
 pub use curl::{curl_to_payload, payload_to_curl};
-pub use grpc::{build_grpc_url, grpc_target, parse_grpc_target, GrpcTarget};
+pub use grpc::{
+    build_grpc_url, build_grpc_url_with_tls, decode_grpc_frames, describe_grpc_target,
+    encode_grpc_frame, ensure_grpc_port, grpc_content_type, grpc_status_name, grpc_target,
+    grpc_web_content_type, is_grpc_ok, is_grpc_url, parse_grpc_target, parse_grpc_trailers,
+    GrpcFrame, GrpcTarget,
+};
 pub use har::{har_to_pulse, history_to_har, pulse_to_har};
+pub use history_analytics::{
+    compact_endpoint_paths, empty_analytics, endpoint_key, format_history_analytics_markdown,
+    format_ms as format_history_ms, format_percent as format_history_percent, is_failed_status,
+    percentile as history_percentile, status_bucket, summarize_history, summarize_history_json,
+    EndpointStat, HistoryAnalytics, SeriesPoint, StatusBucket,
+};
 pub use junit::to_junit;
 pub use report::{summarize_run, summarize_run_value};
 pub use git_cmd::{git_add, git_commit, git_diff_stat, git_status, GitFileStatus, GitStatus};
