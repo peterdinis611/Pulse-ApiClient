@@ -249,7 +249,11 @@ export function OverviewView() {
         <StatCard label="Open tabs" value={tabs.length} />
       </div>
 
-      <HistoryAnalyticsPanel entries={overviewHistory} />
+      <HistoryAnalyticsPanel
+        entries={overviewHistory}
+        onOpenEntry={loadHistoryEntry}
+        onFilterEndpoint={(query) => setOverviewFilter({ query })}
+      />
 
       <PageToolbar>
         <div className="relative min-w-[200px] flex-1 sm:max-w-sm">
