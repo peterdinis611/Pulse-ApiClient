@@ -18,28 +18,28 @@ export const MCP_GUIDE_SECTIONS: McpGuideSection[] = [
     id: "setup",
     title: { en: "One-time setup", sk: "Jednorazové nastavenie" },
     body: {
-      en: "Build the Python binding once, then point Cursor at the repo’s MCP entry. The project already ships `.cursor/mcp.json`.",
-      sk: "Raz zostav Python binding a nasmeruj Cursor na MCP vstup z repa. Projekt už obsahuje `.cursor/mcp.json`.",
+      en: "Default MCP entry is the Rust `pulse-mcp` binary via Cargo. The project already ships `.cursor/mcp.json`.",
+      sk: "Predvolený MCP vstup je Rust `pulse-mcp` cez Cargo. Projekt už obsahuje `.cursor/mcp.json`.",
     },
     bullets: [
       {
-        en: "From the repo root: `bun run pulse:cli:install` (creates `.venv` + `pulse_native`).",
-        sk: "Z koreňa repa: `bun run pulse:cli:install` (vytvorí `.venv` + `pulse_native`).",
+        en: "From the repo root, Cargo builds `pulse-mcp` on first MCP connect (`cargo run -q -p pulse-mcp`).",
+        sk: "Z koreňa repa Cargo zostaví `pulse-mcp` pri prvom MCP pripojení (`cargo run -q -p pulse-mcp`).",
       },
       {
         en: "Reload Cursor → Settings → MCP → enable the **pulse** server if it is disabled.",
         sk: "Reload Cursor → Settings → MCP → zapni server **pulse**, ak je vypnutý.",
       },
       {
-        en: "Set `PULSE_WORKSPACE` to the same folder you attached in Settings → Data (or keep the examples path in `.cursor/mcp.json`).",
-        sk: "Nastav `PULSE_WORKSPACE` na ten istý priečinok ako v Nastavenia → Dáta (alebo nechaj examples cestu v `.cursor/mcp.json`).",
+        en: "Set `PULSE_WORKSPACE` to the same folder you attached in Settings → Data (or keep the examples path in `.cursor/mcp.json`). Optional Python fallback: `bun run pulse:mcp:python`.",
+        sk: "Nastav `PULSE_WORKSPACE` na ten istý priečinok ako v Nastavenia → Dáta (alebo nechaj examples cestu v `.cursor/mcp.json`). Voliteľný Python fallback: `bun run pulse:mcp:python`.",
       },
     ],
     code: `{
   "mcpServers": {
     "pulse": {
-      "command": "\${workspaceFolder}/.venv/bin/python",
-      "args": ["\${workspaceFolder}/python/pulse_mcp.py"],
+      "command": "cargo",
+      "args": ["run", "-q", "-p", "pulse-mcp"],
       "env": {
         "PULSE_WORKSPACE": "\${workspaceFolder}/python/examples/git-workspace"
       }

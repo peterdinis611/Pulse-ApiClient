@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardCopy,
+  FileCode2,
   RotateCcw,
   X,
   XCircle,
@@ -16,6 +17,7 @@ import { TestResultsList } from "@/components/TestResultsList";
 import { TooltipIconButton } from "@/components/TooltipIconButton";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaWithTop } from "@/components/ui/scroll-area-with-top";
+import { downloadCollectionRunJunit } from "@/lib/junit-export";
 import { statusBadgeClass } from "@/lib/method-colors";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -71,6 +73,20 @@ export function CollectionRunResultsPanel({
     return initial;
   });
 
+  const [exportingJunit, setExportingJunit] = useState(false);
+
+  const exportJunit = async () => {
+    setExportingJunit(true);
+    try {
+      const filename = await downloadCollectionRunJunit(result);
+      toast.success("JUnit exported", filename);
+    } catch (error) {
+      toast.error("JUnit export failed", error instanceof Error ? error.message : undefined);
+    } finally {
+      setExportingJunit(false);
+    }
+  };
+
   const copyError = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -124,6 +140,17 @@ export function CollectionRunResultsPanel({
                   Retry failed ({failedCount})
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={exportingJunit || result.steps.length === 0}
+                title="Export results as JUnit XML for CI"
+                onClick={() => void exportJunit()}
+              >
+                <FileCode2 className="mr-1.5 size-3.5" />
+                {exportingJunit ? "Exporting…" : "JUnit XML"}
+              </Button>
               <Button type="button" variant="outline" size="sm" onClick={onClose}>
                 Close
               </Button>

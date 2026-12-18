@@ -9,7 +9,9 @@ import {
   snippetsByGroup,
 } from "@/lib/test-snippets";
 import { toast } from "@/lib/toast";
+import { ContractCheckPanel } from "@/components/ContractCheckPanel";
 import { TestResultsList } from "@/components/TestResultsList";
+import { WorkspaceSnippetsPanel } from "@/components/WorkspaceSnippetsPanel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -183,6 +185,14 @@ export function TestsTabPanel() {
             ))}
           </div>
         </div>
+
+        <WorkspaceSnippetsPanel
+          scope="tests"
+          script={request.tests}
+          onChangeScript={(tests) => updateRequest({ tests })}
+        />
+
+        <ContractCheckPanel request={request} response={response} />
 
         <div className="min-h-0 flex-1 rounded-lg border border-border bg-card p-4">
           <p className="mb-3 text-sm font-medium">Test results</p>

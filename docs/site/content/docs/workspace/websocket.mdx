@@ -7,7 +7,8 @@ Stream protocols on the request bar: WebSocket frames or text/event-stream.
 
 ## In the product
 
-- Protocol picker: HTTP, WS, or SSE — or paste a `ws://` / `wss://` URL for WebSocket
+- Protocol picker: HTTP, WS, SSE, or gRPC (experimental) — or paste a `ws://` / `wss://` URL for WebSocket
+- gRPC (experimental): `grpc://host:port/pkg.Service/Method` target fields only — protobuf reflection and calls are coming later
 - SSE uses `http://` / `https://` with `Accept: text/event-stream` (AI streams, logs, ticks)
 - Connect / Disconnect replace Send while the stream is active
 - Headers, query, path params, and inherited auth apply on connect

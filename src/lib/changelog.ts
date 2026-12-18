@@ -420,6 +420,60 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
     ],
   },
+  {
+    version: "2.6.0",
+    date: "2026-12-18",
+    title: {
+      en: "Rust MCP default, runner power & desktop engines",
+      sk: "Rust MCP default, silnejší runner a desktop enginy",
+    },
+    summary: {
+      en: "Cursor MCP defaults to pulse-mcp, collections export keeps auth/body/scripts, and the desktop gains HAR import, JUnit export, contract checks, secrets warnings, history analytics, snippets, and experimental gRPC.",
+      sk: "Cursor MCP predvolene beží na pulse-mcp, export kolekcií drží auth/body/skripty a desktop dostáva HAR import, JUnit export, contract check, secrets warningy, history analytics, snippety a experimentálny gRPC.",
+    },
+    changes: [
+      {
+        id: "mcp-rust-default",
+        title: { en: "Rust MCP is the default", sk: "Rust MCP je default" },
+        detail: {
+          en: "`.cursor/mcp.json` launches `cargo run -q -p pulse-mcp`. Python remains as `bun run pulse:mcp:python` fallback.",
+          sk: "`.cursor/mcp.json` spúšťa `cargo run -q -p pulse-mcp`. Python ostáva ako fallback `bun run pulse:mcp:python`.",
+        },
+      },
+      {
+        id: "collections-fidelity",
+        title: { en: "Fuller Postman / Bruno / Insomnia export", sk: "Plnší Postman / Bruno / Insomnia export" },
+        detail: {
+          en: "Exports keep headers, query, auth, body variants, scripts, and folders — not just method + URL.",
+          sk: "Exporty držia headers, query, auth, body varianty, skripty a foldery — nie len method + URL.",
+        },
+      },
+      {
+        id: "desktop-engines",
+        title: { en: "HAR, JUnit, contract & analytics", sk: "HAR, JUnit, contract a analytics" },
+        detail: {
+          en: "Import HAR from Explorer, export JUnit from collection results, compare responses vs schema/example on Tests, and see latency/fail-rate charts on Overview.",
+          sk: "Import HAR z Explorera, JUnit export z výsledkov behu, porovnanie response vs schema/example na Tests a latency/fail-rate grafy na Overview.",
+        },
+      },
+      {
+        id: "runner-secrets-agent",
+        title: { en: "Runner limits, secrets & agent dry-run", sk: "Runner limity, secrety a agent dry-run" },
+        detail: {
+          en: "Collection runs respect HTTP concurrency + retries; missing `{{secret.*}}` warns before Send; Agent view shows route intent without executing; workspace script snippets live in Git.",
+          sk: "Behy kolekcií rešpektujú HTTP concurrency + retry; chýbajúce `{{secret.*}}` varujú pred Send; Agent view ukáže route intent bez execute; workspace script snippety žijú v Gite.",
+        },
+      },
+      {
+        id: "grpc-experimental",
+        title: { en: "Experimental gRPC protocol", sk: "Experimentálny gRPC protokol" },
+        detail: {
+          en: "Protocol picker adds gRPC with `grpc://host/Service/Method` targeting. Protobuf reflection and live calls come next.",
+          sk: "Protocol picker pridáva gRPC s cieľom `grpc://host/Service/Method`. Protobuf reflection a live volania prídu neskôr.",
+        },
+      },
+    ],
+  },
 ];
 
 export function parseSemver(version: string): [number, number, number] {

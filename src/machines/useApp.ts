@@ -23,6 +23,7 @@ import { exportInsomniaCollection } from "@/lib/insomnia-export";
 import { exportPulseCollection } from "@/lib/pulse-collection";
 import { exportOpenApiCollection } from "@/lib/openapi-export";
 import { importOpenApiCollection, isOpenApiSpec } from "@/lib/openapi-import";
+import { prepareCollectionImport } from "@/lib/har-import";
 import { mergeVariableLayers } from "@/lib/env";
 import { collectFolderVariables, resolveInheritedAuth } from "@/lib/inherit";
 import type { ThemeMode } from "@/lib/theme";
@@ -185,7 +186,7 @@ export function useApp() {
         send({ type: "IMPORT_OPENAPI", collection: imported.collection, requests: imported.requests });
         return;
       }
-      send({ type: "IMPORT_COLLECTIONS", raw });
+      send({ type: "IMPORT_COLLECTIONS", raw: await prepareCollectionImport(raw) });
     },
     importCollectionsFolder: (files: Array<{ name: string; contents: string }>) =>
       send({ type: "IMPORT_COLLECTIONS_FOLDER", files }),

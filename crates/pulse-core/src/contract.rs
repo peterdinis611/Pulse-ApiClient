@@ -98,6 +98,62 @@ fn walk(path: &str, previous: &Value, current: &Value, errors: &mut Vec<String>)
     }
 }
 
+/// Result of checking one live response against a JSON Schema and/or a saved baseline body.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseContractReport {
+    pub ok: bool,
+    pub schema_errors: Vec<String>,
+    pub breaking_changes: Vec<String>,
+    pub checked_schema: bool,
+    pub checked_baseline: bool,
+}
+
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|text| !text.is_empty())
+}
+
+/// Compare a live response body to an optional JSON Schema (OpenAPI `responseSchema`)
+/// and an optional baseline body (saved example). Either side may be omitted.
+pub fn check_response(
+    body: &str,
+    schema: Option<&str>,
+    baseline: Option<&str>,
+) -> Result<ResponseContractReport, String> {
+    let mut report = ResponseContractReport {
+        ok: true,
+        schema_errors: Vec::new(),
+        breaking_changes: Vec::new(),
+        checked_schema: false,
+        checked_baseline: false,
+    };
+
+    if let Some(schema_text) = non_empty(schema) {
+        let schema_value: Value =
+            serde_json::from_str(schema_text).map_err(|error| format!("Invalid responseSchema: {error}"))?;
+        report.checked_schema = true;
+        report.schema_errors = compare_to_schema(body.trim(), &schema_value).errors;
+    }
+
+    if let Some(baseline_text) = non_empty(baseline) {
+        match serde_json::from_str::<Value>(baseline_text) {
+            Ok(previous) => {
+                report.checked_baseline = true;
+                match serde_json::from_str::<Value>(body.trim()) {
+                    Ok(current) => report.breaking_changes = breaking_diff(&previous, &current),
+                    Err(_) => report.breaking_changes.push("body is not JSON".into()),
+                }
+            }
+            Err(_) => {
+                // Non-JSON baseline: nothing structural to compare.
+            }
+        }
+    }
+
+    report.ok = report.schema_errors.is_empty() && report.breaking_changes.is_empty();
+    Ok(report)
+}
+
 /// Validate saved examples against `responseSchema` and optional `*.previous.json` snapshots.
 pub fn check_workspace(root: &str) -> Result<ContractReport, String> {
     let dir = Path::new(root);
@@ -243,6 +299,32 @@ mod tests {
     fn detects_removed_field() {
         let errors = breaking_diff(&json!({"id": 1, "name": "a"}), &json!({"id": 1}));
         assert!(errors.iter().any(|item| item.contains("name")));
+    }
+
+    #[test]
+    fn check_response_reports_schema_and_baseline() {
+        let report = check_response(
+            r#"{"id":"x"}"#,
+            Some(r#"{"type":"object","required":["id","name"],"properties":{"id":{"type":"integer"}}}"#),
+            Some(r#"{"id":1,"name":"a"}"#),
+        )
+        .expect("report");
+        assert!(!report.ok);
+        assert!(report.checked_schema && report.checked_baseline);
+        assert!(report.schema_errors.iter().any(|item| item.contains("name")));
+        assert!(report.breaking_changes.iter().any(|item| item.contains("removed")));
+    }
+
+    #[test]
+    fn check_response_ok_when_nothing_to_compare() {
+        let report = check_response("{}", None, Some("not json")).expect("report");
+        assert!(report.ok);
+        assert!(!report.checked_schema && !report.checked_baseline);
+    }
+
+    #[test]
+    fn check_response_rejects_invalid_schema() {
+        assert!(check_response("{}", Some("{"), None).is_err());
     }
 
     #[test]

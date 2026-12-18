@@ -19,7 +19,7 @@ class McpProtocolTests(unittest.TestCase):
             }
         )
         self.assertEqual(init["result"]["serverInfo"]["name"], "pulse")
-        self.assertEqual(init["result"]["serverInfo"]["version"], "2.5.0")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "2.6.0")
         self.assertIn("resources", init["result"]["capabilities"])
         self.assertIn("prompts", init["result"]["capabilities"])
         self.assertIsNone(handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}))
@@ -51,6 +51,9 @@ class McpProtocolTests(unittest.TestCase):
         self.assertIn("pulse_graphql_ws", names)
         self.assertIn("pulse_workspace_init", names)
         self.assertIn("pulse_junit", names)
+        self.assertIn("pulse_history_analytics", names)
+        self.assertIn("pulse_grpc", names)
+        self.assertIn("pulse_logs", names)
         self.assertIn("pulse_mock_start", names)
         self.assertIn("pulse_mock_stop", names)
         self.assertIn("pulse_agent", names)

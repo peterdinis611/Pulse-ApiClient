@@ -1,6 +1,6 @@
 [package]
 name = "pulse-core"
-version = "2.5.0"
+version = "2.6.0"
 edition = "2021"
 description = "Shared Pulse engine: scripts, variables, collection runs"
 
@@ -12,6 +12,7 @@ path = "src/bin/pulse-contract.rs"
 base64 = "0.22"
 boa_engine = { version = "0.20", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+pulse-log = { path = "../pulse-log" }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart", "gzip", "brotli", "deflate", "stream"] }
 serde = { version = "1", features = ["derive"] }

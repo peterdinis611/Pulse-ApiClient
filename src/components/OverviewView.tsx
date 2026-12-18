@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   ClipboardCopy,
   Clock3,
   FolderOpen,
@@ -20,6 +22,8 @@ import {
 } from "@/lib/filters";
 import {
   HISTORY_OVERVIEW_LIMIT,
+  HISTORY_OVERVIEW_PAGE_SIZE,
+  HISTORY_PAGE_SIZE,
   listHistoryPage,
   searchHistoryEntries,
 } from "@/lib/history-client";
@@ -28,6 +32,7 @@ import { toast } from "@/lib/toast";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 import type { HistoryEntry } from "@/types";
 import { EmptyState } from "@/components/EmptyState";
+import { HistoryAnalyticsPanel } from "@/components/HistoryAnalyticsPanel";
 import { MethodBadge } from "@/components/MethodBadge";
 import { PageShell, PageToolbar } from "@/components/PageShell";
 import {
@@ -61,8 +66,11 @@ export function OverviewView() {
 
   const { totalCount: historyCount } = useHistory();
   const [overviewHistory, setOverviewHistory] = useState<HistoryEntry[]>([]);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
   const [searchedHistory, setSearchedHistory] = useState<HistoryEntry[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [page, setPage] = useState(0);
 
   const search = useDebouncedSearch(overviewFilter.query, { delayMs: 180 });
   const debouncedQuery = search.debouncedValue;
@@ -74,8 +82,11 @@ export function OverviewView() {
 
   useEffect(() => {
     let cancelled = false;
-    void listHistoryPage(0, HISTORY_OVERVIEW_LIMIT).then((page) => {
-      if (!cancelled) setOverviewHistory(page.items);
+    void listHistoryPage(0, HISTORY_OVERVIEW_LIMIT).then((pageResult) => {
+      if (cancelled) return;
+      setOverviewHistory(pageResult.items);
+      setHistoryHasMore(pageResult.hasMore);
+      setPage(0);
     });
     return () => {
       cancelled = true;
@@ -94,7 +105,10 @@ export function OverviewView() {
     setSearching(true);
     void searchHistoryEntries(query, HISTORY_OVERVIEW_LIMIT)
       .then((results) => {
-        if (!cancelled) setSearchedHistory(results);
+        if (!cancelled) {
+          setSearchedHistory(results);
+          setPage(0);
+        }
       })
       .finally(() => {
         if (!cancelled) setSearching(false);
@@ -104,6 +118,10 @@ export function OverviewView() {
       cancelled = true;
     };
   }, [debouncedQuery]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [overviewFilter.methods, overviewFilter.sources, overviewFilter.statuses]);
 
   const historyForOverview = useMemo(() => {
     if (!search.query) return overviewHistory;
@@ -155,9 +173,46 @@ export function OverviewView() {
   }, [allItems, overviewFilter, search.debouncedQuery]);
 
   const filteredItems = asyncFilteredItems ?? filteredItemsSync;
-  const recentItems = useMemo(() => filteredItems.slice(0, 20), [filteredItems]);
+  const pageSize = HISTORY_OVERVIEW_PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageStart = filteredItems.length === 0 ? 0 : safePage * pageSize;
+  const pageEnd = Math.min(filteredItems.length, pageStart + pageSize);
+  const pagedItems = useMemo(
+    () => filteredItems.slice(pageStart, pageEnd),
+    [filteredItems, pageStart, pageEnd],
+  );
   const firstName = (user?.name ?? "there").split(" ")[0];
   const filtersActive = !isOverviewFilterDefault(overviewFilter);
+  // Search results come from a separate query — paging further only helps the unfiltered list.
+  const canLoadMoreHistory = historyHasMore && !debouncedQuery.trim();
+  const canGoPrev = safePage > 0;
+  const canGoNext = safePage < pageCount - 1 || canLoadMoreHistory;
+
+  const loadMoreHistory = async () => {
+    if (loadingMoreHistory || !canLoadMoreHistory) return;
+    setLoadingMoreHistory(true);
+    try {
+      const next = await listHistoryPage(overviewHistory.length, HISTORY_PAGE_SIZE);
+      setOverviewHistory((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        return [...current, ...next.items.filter((item) => !seen.has(item.id))];
+      });
+      setHistoryHasMore(next.hasMore);
+    } finally {
+      setLoadingMoreHistory(false);
+    }
+  };
+
+  const goNextPage = () => {
+    if (safePage < pageCount - 1) {
+      setPage(safePage + 1);
+      return;
+    }
+    if (canLoadMoreHistory) {
+      void loadMoreHistory().then(() => setPage(safePage + 1));
+    }
+  };
 
   const openNewRequest = () => {
     newRequestTab();
@@ -193,6 +248,12 @@ export function OverviewView() {
         <StatCard label="History" value={historyCount} />
         <StatCard label="Open tabs" value={tabs.length} />
       </div>
+
+      <HistoryAnalyticsPanel
+        entries={overviewHistory}
+        onOpenEntry={loadHistoryEntry}
+        onFilterEndpoint={(query) => setOverviewFilter({ query })}
+      />
 
       <PageToolbar>
         <div className="relative min-w-[200px] flex-1 sm:max-w-sm">
@@ -237,7 +298,7 @@ export function OverviewView() {
           <span />
         </div>
 
-        {recentItems.length === 0 ? (
+        {pagedItems.length === 0 ? (
           <div className="p-3">
             <EmptyState
               icon={filtersActive ? Search : Send}
@@ -261,7 +322,7 @@ export function OverviewView() {
             />
           </div>
         ) : (
-          recentItems.map((item, index) => (
+          pagedItems.map((item, index) => (
             <div key={item.id}>
               <div className="ui-data-table-row group/row grid-cols-[minmax(0,1fr)_40px] sm:grid-cols-[minmax(0,1fr)_72px_minmax(100px,1fr)_40px]">
                 <button
@@ -319,9 +380,48 @@ export function OverviewView() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              {index < recentItems.length - 1 && <Separator />}
+              {index < pagedItems.length - 1 && <Separator />}
             </div>
           ))
+        )}
+
+        {filteredItems.length > 0 && (
+          <div className="flex items-center justify-between gap-3 border-t border-border/60 px-3 py-2">
+            <p className="text-[12px] tabular-nums text-muted-foreground">
+              {pageStart + 1}–{pageEnd} of {filteredItems.length}
+              {canLoadMoreHistory ? "+" : ""}
+            </p>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs"
+                disabled={!canGoPrev}
+                onClick={() => setPage(safePage - 1)}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="size-3.5" />
+                Prev
+              </Button>
+              <span className="min-w-[4.5rem] text-center text-[12px] tabular-nums text-muted-foreground">
+                {safePage + 1} / {pageCount}
+                {canLoadMoreHistory ? "+" : ""}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs"
+                disabled={!canGoNext || loadingMoreHistory}
+                onClick={goNextPage}
+                aria-label="Next page"
+              >
+                {loadingMoreHistory ? "Loading…" : "Next"}
+                {!loadingMoreHistory && <ChevronRight className="size-3.5" />}
+              </Button>
+            </div>
+          </div>
         )}
       </Panel>
     </PageShell>

@@ -48,46 +48,50 @@ impl MinIfEmpty for f64 {
     }
 }
 
-/// Run `run_once` `repeats` times and aggregate timing / failure stats.
-pub fn run_bench<F>(mut run_once: F, repeats: usize) -> Result<Value, String>
-where
-    F: FnMut() -> Result<Value, String>,
-{
-    if repeats < 1 {
+fn push_run_stats(
+    result: &Value,
+    all_ms: &mut Vec<f64>,
+    run_totals: &mut Vec<f64>,
+    failed_runs: &mut usize,
+    runs: &mut Vec<Value>,
+) {
+    let summary = summarize_run_value(result);
+    let failed = summary.get("failed").and_then(|v| v.as_u64()).unwrap_or(0);
+    let http_errors = summary
+        .get("httpErrors")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    if failed > 0 || http_errors > 0 {
+        *failed_runs += 1;
+    }
+    let steps = result
+        .get("steps")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let step_ms: Vec<f64> = steps.iter().filter_map(step_elapsed_ms).collect();
+    all_ms.extend(step_ms.iter().copied());
+    if !step_ms.is_empty() {
+        run_totals.push(step_ms.iter().sum());
+    }
+    runs.push(summary);
+}
+
+/// Aggregate already-collected collection-run payloads into a bench report.
+pub fn aggregate_bench_runs(run_results: &[Value]) -> Result<Value, String> {
+    if run_results.is_empty() {
         return Err("repeats must be >= 1".into());
     }
     let mut runs = Vec::new();
     let mut all_ms = Vec::new();
     let mut run_totals = Vec::new();
     let mut failed_runs = 0usize;
-    for _ in 0..repeats {
-        let result = run_once()?;
-        let summary = summarize_run_value(&result);
-        let failed = summary.get("failed").and_then(|v| v.as_u64()).unwrap_or(0);
-        let http_errors = summary
-            .get("httpErrors")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0);
-        if failed > 0 || http_errors > 0 {
-            failed_runs += 1;
-        }
-        let steps = result
-            .get("steps")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let step_ms: Vec<f64> = steps.iter().filter_map(step_elapsed_ms).collect();
-        all_ms.extend(step_ms.iter().copied());
-        if !step_ms.is_empty() {
-            run_totals.push(step_ms.iter().sum());
-        }
-        runs.push(summary);
+    for result in run_results {
+        push_run_stats(result, &mut all_ms, &mut run_totals, &mut failed_runs, &mut runs);
     }
-    let success_rate = if repeats == 0 {
-        0.0
-    } else {
-        ((repeats - failed_runs) as f64 / repeats as f64 * 10000.0).round() / 10000.0
-    };
+    let repeats = run_results.len();
+    let success_rate =
+        ((repeats - failed_runs) as f64 / repeats as f64 * 10000.0).round() / 10000.0;
     Ok(json!({
         "repeats": repeats,
         "failedRuns": failed_runs,
@@ -97,6 +101,21 @@ where
         "runTotals": timing_block(&run_totals),
         "runs": runs,
     }))
+}
+
+/// Run `run_once` `repeats` times and aggregate timing / failure stats.
+pub fn run_bench<F>(mut run_once: F, repeats: usize) -> Result<Value, String>
+where
+    F: FnMut() -> Result<Value, String>,
+{
+    if repeats < 1 {
+        return Err("repeats must be >= 1".into());
+    }
+    let mut collected = Vec::with_capacity(repeats);
+    for _ in 0..repeats {
+        collected.push(run_once()?);
+    }
+    aggregate_bench_runs(&collected)
 }
 
 /// Same as [`run_bench`] but invokes `on_repeat(index, total, summary)` after each run.
@@ -112,44 +131,14 @@ where
     if repeats < 1 {
         return Err("repeats must be >= 1".into());
     }
-    let mut runs = Vec::new();
-    let mut all_ms = Vec::new();
-    let mut run_totals = Vec::new();
-    let mut failed_runs = 0usize;
+    let mut collected = Vec::with_capacity(repeats);
     for index in 0..repeats {
         let result = run_once()?;
         let summary = summarize_run_value(&result);
         on_repeat(index + 1, repeats, &summary);
-        let failed = summary.get("failed").and_then(|v| v.as_u64()).unwrap_or(0);
-        let http_errors = summary
-            .get("httpErrors")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0);
-        if failed > 0 || http_errors > 0 {
-            failed_runs += 1;
-        }
-        let steps = result
-            .get("steps")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let step_ms: Vec<f64> = steps.iter().filter_map(step_elapsed_ms).collect();
-        all_ms.extend(step_ms.iter().copied());
-        if !step_ms.is_empty() {
-            run_totals.push(step_ms.iter().sum());
-        }
-        runs.push(summary);
+        collected.push(result);
     }
-    let success_rate = ((repeats - failed_runs) as f64 / repeats as f64 * 10000.0).round() / 10000.0;
-    Ok(json!({
-        "repeats": repeats,
-        "failedRuns": failed_runs,
-        "successRate": success_rate,
-        "ok": failed_runs == 0,
-        "timing": timing_block(&all_ms),
-        "runTotals": timing_block(&run_totals),
-        "runs": runs,
-    }))
+    aggregate_bench_runs(&collected)
 }
 
 pub fn compare_bench(
@@ -250,5 +239,28 @@ mod tests {
         .unwrap();
         assert_eq!(report["repeats"], 3);
         assert_eq!(report["failedRuns"], 0);
+    }
+
+    #[test]
+    fn aggregate_bench_runs_reports_percentiles() {
+        let runs = vec![
+            json!({
+                "passed": 1, "failed": 0,
+                "steps": [{ "response": { "elapsedMs": 10 }, "testResults": { "failed": 0 } }]
+            }),
+            json!({
+                "passed": 1, "failed": 0,
+                "steps": [{ "response": { "elapsedMs": 20 }, "testResults": { "failed": 0 } }]
+            }),
+            json!({
+                "passed": 0, "failed": 1,
+                "steps": [{ "response": { "elapsedMs": 30 }, "testResults": { "failed": 1 } }]
+            }),
+        ];
+        let report = aggregate_bench_runs(&runs).unwrap();
+        assert_eq!(report["repeats"], 3);
+        assert_eq!(report["failedRuns"], 1);
+        assert!(report["timing"]["p50Ms"].as_f64().unwrap() > 0.0);
+        assert!(report["timing"]["p95Ms"].as_f64().unwrap() >= report["timing"]["p50Ms"].as_f64().unwrap());
     }
 }

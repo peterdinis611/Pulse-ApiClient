@@ -3,6 +3,7 @@ import {
   Braces,
   ClipboardCopy,
   Info,
+  KeyRound,
   LoaderCircle,
   MoreHorizontal,
   Plug,
@@ -18,12 +19,14 @@ import {
   selectWorkspaceEnvironment,
 } from "@/machines/appMachine";
 import { canSendGraphqlRequest } from "@/lib/graphql";
-import { isStreamProtocol, isWebSocketProtocol, isSseProtocol, SSE_METHODS } from "@/lib/protocol";
+import { isGrpcProtocol, isStreamProtocol, isWebSocketProtocol, isSseProtocol, SSE_METHODS } from "@/lib/protocol";
 import { containsVariables, mergeVariableLayers } from "@/lib/env";
 import { collectFolderVariables } from "@/lib/inherit";
 import { prepareRequest } from "@/lib/http-client";
 import { CODE_SNIPPETS, requestToSnippetAsync, type CodeSnippetId } from "@/lib/code-snippets";
 import { resolveRequestForSend } from "@/lib/resolve-request";
+import { findMissingSecrets, formatMissingSecrets } from "@/lib/missing-secrets";
+import { useT } from "@/hooks/useLocale";
 import { methodToneStyle } from "@/lib/method-colors";
 import { VariableField } from "@/components/VariableField";
 import { createRequest } from "@/lib/helpers";
@@ -107,26 +110,33 @@ export function RequestBar() {
     setActiveCollectionId,
   } = useAppActions();
 
+  const t = useT();
   const [saveFolder, setSaveFolder] = useState<string | undefined>();
   const curlImportRef = useRef<HTMLInputElement>(null);
 
   const isWebSocket = isWebSocketProtocol(request.protocol);
   const isSse = isSseProtocol(request.protocol);
   const isStream = isStreamProtocol(request.protocol);
+  const isGrpc = isGrpcProtocol(request.protocol);
 
   const canSend = useMemo(() => {
     if (!request.url.trim()) return false;
-    if (isStream) return false;
+    if (isStream || isGrpc) return false;
     if (request.bodyKind === "graphql") {
       return canSendGraphqlRequest(request);
     }
     return true;
-  }, [isStream, request]);
+  }, [isGrpc, isStream, request]);
 
   const canConnect = useMemo(() => {
     if (!request.url.trim()) return false;
     return ws.status === "idle" || ws.status === "closed" || ws.status === "error";
   }, [request.url, ws.status]);
+
+  const missingSecrets = useMemo(
+    () => findMissingSecrets(request, variableEnvironment),
+    [request, variableEnvironment],
+  );
 
   const resolvedUrl = useMemo(
     () => prepareRequest(request, variableEnvironment).url,
@@ -180,9 +190,10 @@ export function RequestBar() {
               <SelectItem value="http">HTTP</SelectItem>
               <SelectItem value="websocket">WS</SelectItem>
               <SelectItem value="sse">SSE</SelectItem>
+              <SelectItem value="grpc">gRPC (experimental)</SelectItem>
             </SelectContent>
           </Select>
-          {isWebSocket ? null : (
+          {isWebSocket || isGrpc ? null : (
             <Select
               value={
                 isSse && !SSE_METHODS.includes(request.method as (typeof SSE_METHODS)[number])
@@ -230,6 +241,8 @@ export function RequestBar() {
                 ? "wss://{{baseUrl}}/ws"
                 : request.protocol === "sse"
                   ? "{{baseUrl}}/events"
+                  : isGrpc
+                  ? "grpc://localhost:50051/pkg.Service/Method"
                   : request.bodyKind === "graphql"
                     ? "{{baseUrl}}/graphql"
                     : "{{baseUrl}}/users"
@@ -273,7 +286,9 @@ export function RequestBar() {
               title={
                 loading
                   ? "Sending…"
-                  : !request.url.trim()
+                  : isGrpc
+                    ? "gRPC calls are not implemented yet (experimental)"
+                    : !request.url.trim()
                     ? "Enter a URL to send"
                     : !canSend
                       ? "GraphQL query is required"
@@ -402,6 +417,21 @@ export function RequestBar() {
             <span className="text-muted-foreground">
               RFC 10008 is new — some proxies, WAFs, CDNs, and frameworks may reject or ignore it.
               Prefer GET/POST for production APIs unless you know the stack allows QUERY.
+            </span>
+          </p>
+        </div>
+      )}
+
+      {missingSecrets.length > 0 && !isStream && (
+        <div
+          className="flex items-start gap-2 border-t border-warning/25 bg-warning/8 px-3 py-2 text-[12px] leading-snug"
+          role="status"
+        >
+          <KeyRound className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          <p>
+            <span className="font-medium text-foreground">{t("secrets.missing.title")}</span>{" "}
+            <span className="text-muted-foreground">
+              {t("secrets.missing.body", { names: formatMissingSecrets(missingSecrets) })}
             </span>
           </p>
         </div>

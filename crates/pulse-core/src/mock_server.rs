@@ -100,6 +100,14 @@ pub async fn start_mock_server_on(
     let wanted = port.unwrap_or(LOCKED_MOCK_PORT);
     let (listener, bound, locked) = bind_loopback(wanted).await?;
     let route_count = routes.len();
+    pulse_log::info!(
+        "pulse.mock",
+        "mock server listening";
+        "port" => bound,
+        "routes" => route_count,
+        "locked" => locked,
+        "delayMs" => delay_ms.min(60_000),
+    );
     let base_delay = delay_ms.min(60_000);
     let (tx, mut rx) = oneshot::channel();
     let routes = Arc::new(routes);

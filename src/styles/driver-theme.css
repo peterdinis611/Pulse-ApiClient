@@ -1,46 +1,64 @@
+/* Pulse product tour — industrial field-manual callout */
+
 html.driver-active {
   --driver-popover-font-family: var(--font-sans);
+  --pulse-tour-ink: var(--popover-foreground);
+  --pulse-tour-panel: color-mix(in oklch, var(--popover) 92%, var(--primary) 8%);
+  --pulse-tour-line: color-mix(in oklch, var(--border) 70%, var(--primary) 30%);
+  --pulse-tour-glow: color-mix(in oklch, var(--primary) 22%, transparent);
 }
 
 .driver-overlay,
 .driver-overlay svg,
 .driver-overlay path {
-  fill: color-mix(in oklch, var(--background) 28%, oklch(0.14 0.03 210)) !important;
+  fill: color-mix(in oklch, var(--background) 22%, oklch(0.12 0.035 210)) !important;
 }
 
 .driver-active-element {
-  box-shadow:
-    0 0 0 1.5px var(--primary),
-    0 0 0 6px color-mix(in oklch, var(--primary) 22%, transparent),
-    0 12px 32px oklch(0.18 0.04 210 / 0.18);
-  border-radius: 0.5rem;
+  position: relative;
+  z-index: 1000000001 !important;
+  border-radius: 0.55rem;
   outline: none;
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--primary) 88%, white),
+    0 0 0 8px var(--pulse-tour-glow),
+    0 18px 48px oklch(0.14 0.04 210 / 0.28);
+  animation: pulse-driver-stage 1.8s ease-in-out infinite;
 }
 
 .pulse-driver-popover.driver-popover {
   box-sizing: border-box;
   z-index: 1000000000;
-  min-width: 292px;
-  max-width: 352px;
+  min-width: 308px;
+  max-width: 368px;
   margin: 0;
-  padding: 1.05rem 1.1rem 0.95rem 1.2rem;
+  padding: 0;
   position: fixed;
-  color: var(--popover-foreground);
+  overflow: hidden;
+  color: var(--pulse-tour-ink);
   background:
-    radial-gradient(
-      120% 90% at 100% -10%,
-      color-mix(in oklch, var(--primary) 16%, transparent),
-      transparent 52%
+    linear-gradient(
+      165deg,
+      color-mix(in oklch, var(--primary) 14%, transparent) 0%,
+      transparent 42%
     ),
-    var(--popover);
-  border: 1px solid color-mix(in oklch, var(--border) 72%, var(--primary) 28%);
-  border-radius: var(--radius);
+    repeating-linear-gradient(
+      -12deg,
+      transparent,
+      transparent 11px,
+      color-mix(in oklch, var(--foreground) 2.2%, transparent) 11px,
+      color-mix(in oklch, var(--foreground) 2.2%, transparent) 12px
+    ),
+    var(--pulse-tour-panel);
+  border: 1px solid var(--pulse-tour-line);
+  border-radius: 0.85rem;
   box-shadow:
-    0 22px 56px oklch(0.18 0.03 210 / 0.3),
-    0 0 0 1px color-mix(in oklch, var(--primary) 14%, transparent);
+    0 28px 64px oklch(0.16 0.035 210 / 0.38),
+    0 0 0 1px color-mix(in oklch, var(--primary) 16%, transparent),
+    inset 0 1px 0 color-mix(in oklch, white 8%, transparent);
   font-family: var(--font-sans);
   letter-spacing: var(--tracking-normal);
-  animation: pulse-driver-in 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: pulse-driver-in 0.38s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .pulse-driver-popover.driver-popover::before {
@@ -48,23 +66,80 @@ html.driver-active {
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: var(--primary);
-  border-radius: var(--radius) 0 0 var(--radius);
+  background: linear-gradient(
+    180deg,
+    var(--primary),
+    color-mix(in oklch, var(--primary) 35%, transparent)
+  );
   pointer-events: none;
 }
 
-.pulse-driver-popover .driver-popover-title {
-  margin: 0 1.7rem 0 0;
-  font-size: 0.92rem;
+.pulse-driver-popover .pulse-driver-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 2.4rem 0.55rem 1.15rem;
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 78%, transparent);
+  background: color-mix(in oklch, var(--muted) 35%, transparent);
+}
+
+.pulse-driver-popover .pulse-driver-kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.pulse-driver-popover .pulse-driver-step {
+  font-family: var(--font-mono);
+  font-size: 10px;
   font-weight: 650;
-  letter-spacing: -0.03em;
-  line-height: 1.28;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.pulse-driver-popover .pulse-driver-track {
+  height: 2px;
+  margin: 0;
+  background: color-mix(in oklch, var(--border) 85%, transparent);
+  overflow: hidden;
+}
+
+.pulse-driver-popover .pulse-driver-track__fill {
+  display: block;
+  height: 100%;
+  width: var(--pulse-tour-progress, 0%);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--primary) 55%, transparent),
+    var(--primary)
+  );
+  transform-origin: left center;
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pulse-driver-popover .pulse-driver-body {
+  padding: 0.95rem 1.15rem 0.2rem;
+}
+
+.pulse-driver-popover .driver-popover-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.22;
   color: var(--foreground);
 }
 
 .pulse-driver-popover .driver-popover-description {
-  margin: 0.45rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.5rem 0 0;
+  max-width: 34ch;
+  font-size: 0.8rem;
   line-height: 1.55;
   color: var(--muted-foreground);
 }
@@ -74,30 +149,21 @@ html.driver-active {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-top: 1rem;
-  padding-top: 0.75rem;
+  margin-top: 0.95rem;
+  padding: 0.8rem 1.15rem 0.95rem;
   border-top: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
+  background: color-mix(in oklch, var(--muted) 28%, transparent);
 }
 
 .pulse-driver-popover .driver-popover-progress-text {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.35rem;
-  padding: 0 0.45rem;
-  border: 1px solid color-mix(in oklch, var(--primary) 32%, transparent);
-  background: color-mix(in oklch, var(--primary) 10%, transparent);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--primary);
+  display: none;
 }
 
 .pulse-driver-popover .driver-popover-navigation-btns {
   display: flex;
   justify-content: flex-end;
-  gap: 0.35rem;
+  gap: 0.4rem;
+  margin-left: auto;
 }
 
 .pulse-driver-popover .driver-popover-footer-btn {
@@ -107,11 +173,11 @@ html.driver-active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 1.75rem;
-  padding: 0 0.7rem;
-  border-radius: calc(var(--radius) - 2px);
-  border: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
-  background: color-mix(in oklch, var(--background) 80%, transparent);
+  min-height: 1.9rem;
+  padding: 0 0.8rem;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+  background: color-mix(in oklch, var(--background) 72%, transparent);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 12px;
@@ -120,12 +186,14 @@ html.driver-active {
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .pulse-driver-popover .driver-popover-footer-btn:hover {
   background: var(--accent);
   border-color: var(--border);
+  transform: translateY(-1px);
 }
 
 .pulse-driver-popover .driver-popover-footer-btn:focus-visible {
@@ -134,15 +202,16 @@ html.driver-active {
 }
 
 .pulse-driver-popover .driver-popover-btn-disabled {
-  opacity: 0.38;
+  opacity: 0.35;
   pointer-events: none;
+  transform: none !important;
 }
 
 .pulse-driver-popover .driver-popover-next-btn {
-  border-color: color-mix(in oklch, var(--primary) 50%, transparent);
+  border-color: color-mix(in oklch, var(--primary) 55%, transparent);
   background: var(--primary);
   color: var(--primary-foreground);
-  box-shadow: 0 1px 2px color-mix(in oklch, var(--primary) 28%, transparent);
+  box-shadow: 0 2px 8px color-mix(in oklch, var(--primary) 32%, transparent);
 }
 
 .pulse-driver-popover .driver-popover-next-btn:hover {
@@ -153,17 +222,20 @@ html.driver-active {
   all: unset;
   cursor: pointer;
   position: absolute;
-  top: 0.4rem;
-  right: 0.4rem;
+  top: 0.55rem;
+  right: 0.55rem;
   z-index: 2;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.6rem;
+  height: 1.6rem;
   display: grid;
   place-items: center;
   color: var(--muted-foreground);
   font-size: 1.05rem;
   line-height: 1;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: 0.4rem;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
 }
 
 .pulse-driver-popover .driver-popover-close-btn:hover,
@@ -173,38 +245,42 @@ html.driver-active {
 }
 
 .pulse-driver-popover .driver-popover-arrow {
-  border: 7px solid var(--popover);
+  border: 8px solid var(--pulse-tour-panel);
+  filter: drop-shadow(0 1px 0 var(--pulse-tour-line));
 }
 
 .pulse-driver-popover .driver-popover-arrow-side-left {
   border-top-color: transparent;
   border-bottom-color: transparent;
   border-right-color: transparent;
-  border-left-color: var(--popover);
+  border-left-color: var(--pulse-tour-panel);
 }
+
 .pulse-driver-popover .driver-popover-arrow-side-right {
   border-top-color: transparent;
   border-bottom-color: transparent;
   border-left-color: transparent;
-  border-right-color: var(--popover);
+  border-right-color: var(--pulse-tour-panel);
 }
+
 .pulse-driver-popover .driver-popover-arrow-side-top {
   border-left-color: transparent;
   border-right-color: transparent;
   border-bottom-color: transparent;
-  border-top-color: var(--popover);
+  border-top-color: var(--pulse-tour-panel);
 }
+
 .pulse-driver-popover .driver-popover-arrow-side-bottom {
   border-left-color: transparent;
   border-right-color: transparent;
   border-top-color: transparent;
-  border-bottom-color: var(--popover);
+  border-bottom-color: var(--pulse-tour-panel);
 }
 
 @keyframes pulse-driver-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -212,13 +288,36 @@ html.driver-active {
   }
 }
 
+@keyframes pulse-driver-stage {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--primary) 88%, white),
+      0 0 0 8px var(--pulse-tour-glow),
+      0 18px 48px oklch(0.14 0.04 210 / 0.28);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--primary) 88%, white),
+      0 0 0 12px color-mix(in oklch, var(--primary) 12%, transparent),
+      0 18px 48px oklch(0.14 0.04 210 / 0.28);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pulse-driver-popover.driver-popover,
   .driver-fade .driver-overlay,
-  .driver-fade .driver-popover {
+  .driver-fade .driver-popover,
+  .driver-active-element {
     animation: none;
   }
+
+  .pulse-driver-popover .pulse-driver-track__fill {
+    transition: none;
+  }
 }
+
+/* —— What's new dialog (paired with tour) —— */
 
 .whats-new-overlay {
   position: fixed;

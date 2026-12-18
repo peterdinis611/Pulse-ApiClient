@@ -10,6 +10,7 @@ import {
   Folder,
   FolderPlus,
   FileSpreadsheet,
+  Gauge,
   GripVertical,
   History,
   LoaderCircle,
@@ -30,6 +31,15 @@ import { VirtualWindow } from "@/components/VirtualWindow";
 import { useHistory } from "@/hooks/useHistory";
 import { groupRequestsByFolder, requestsForCollection, requestsForFolder, countFolderRequests } from "@/lib/collections";
 import { runCollectionAuto, type CollectionRunResult } from "@/lib/collection-runner";
+import {
+  benchExtrasFromWorkspace,
+  clampBenchRepeats,
+  DEFAULT_BENCH_REPEATS,
+  runCollectionBench,
+  type BenchReport,
+} from "@/lib/bench-runner";
+import { getAppSettings } from "@/lib/http-ipc";
+import { canUseTauriIpc } from "@/lib/tauri-runtime";
 import { parseRunnerDataFile, pickRunnerDataFile } from "@/lib/runner-data";
 import { formatModShortcut, PULSE_HOTKEYS } from "@/lib/hotkeys";
 import { filterSavedRequests, filterSavedRequestsAsync } from "@/lib/filters";
@@ -54,6 +64,7 @@ import { toast } from "@/lib/toast";
 import type { FolderTreeNode } from "@/lib/collections";
 import { AddFolderMenu } from "@/components/AddFolderMenu";
 import { InheritSettingsDialog, folderInheritDefaults } from "@/components/InheritSettingsDialog";
+import { BenchResultsPanel } from "@/components/BenchResultsPanel";
 import { CollectionRunResultsPanel } from "@/components/CollectionRunResultsPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ExplorerTransferMenu } from "@/components/ExplorerTransferMenu";
@@ -89,6 +100,9 @@ import { cn } from "@/lib/utils";
 type PreviewTarget =
   | { kind: "collection"; item: SavedRequest }
   | { kind: "history"; entry: HistoryEntry };
+
+/** Used when HTTP engine settings (Settings → HTTP engine) cannot be read. */
+const DEFAULT_RUN_CONCURRENCY = 8;
 
 function requestSignature(request: ApiRequest): string {
   return `${request.method}\0${request.url}\0${request.name.trim()}`;
@@ -239,6 +253,15 @@ export function ExplorerPanel() {
   };
   const [runningCollectionId, setRunningCollectionId] = useState<string | null>(null);
   const [collectionRun, setCollectionRun] = useState<CollectionRunResult | null>(null);
+  const [benchReport, setBenchReport] = useState<BenchReport | null>(null);
+  const [showBenchResults, setShowBenchResults] = useState(false);
+  const [benchPrompt, setBenchPrompt] = useState<{
+    collectionId: string;
+    collectionName: string;
+    items: SavedRequest[];
+    folderPath?: string;
+    repeats: string;
+  } | null>(null);
   const [runProgress, setRunProgress] = useState<string | null>(null);
   const [runLive, setRunLive] = useState<{
     name: string;
@@ -400,6 +423,17 @@ export function ExplorerPanel() {
     setRunLive(null);
 
     try {
+      let concurrency = DEFAULT_RUN_CONCURRENCY;
+      if (canUseTauriIpc()) {
+        try {
+          const settings = await getAppSettings();
+          if (Number.isFinite(settings.httpMaxConcurrent) && settings.httpMaxConcurrent > 0) {
+            concurrency = settings.httpMaxConcurrent;
+          }
+        } catch {
+          // keep default when settings are unavailable
+        }
+      }
       const result = await runCollectionAuto(
         collectionId,
         displayName,
@@ -422,6 +456,8 @@ export function ExplorerPanel() {
           dataRows,
           dataFileName,
           folderPath,
+          concurrency,
+          maxRetries: 0,
         },
       );
       setCollectionRun(result);
@@ -445,6 +481,94 @@ export function ExplorerPanel() {
       );
     } finally {
       setRunningCollectionId(null);
+    }
+  };
+
+  const handleBench = async (options: {
+    collectionId: string;
+    collectionName: string;
+    items: SavedRequest[];
+    folderPath?: string;
+    repeats?: number;
+  }) => {
+    const { collectionId, collectionName, items, folderPath } = options;
+    if (items.length === 0 || runningCollectionId) return;
+    if (!canUseTauriIpc()) {
+      toast.error("Bench requires the desktop app");
+      return;
+    }
+    const repeats = clampBenchRepeats(options.repeats ?? DEFAULT_BENCH_REPEATS);
+    const scope = folderPath ? `${collectionId}::bench::${folderPath}` : `${collectionId}::bench`;
+    const displayName = folderPath ? `${collectionName} / ${folderPath}` : collectionName;
+    setRunningCollectionId(scope);
+    setBenchReport(null);
+    setShowBenchResults(false);
+    setCollectionRun(null);
+    setRunProgress(`Bench 0/${repeats}`);
+    setRunLive(null);
+
+    let concurrency = DEFAULT_RUN_CONCURRENCY;
+    if (canUseTauriIpc()) {
+      try {
+        const settings = await getAppSettings();
+        if (Number.isFinite(settings.httpMaxConcurrent) && settings.httpMaxConcurrent > 0) {
+          concurrency = settings.httpMaxConcurrent;
+        }
+      } catch {
+        // keep default when settings are unavailable
+      }
+    }
+
+    try {
+      const report = await runCollectionBench(
+        collectionId,
+        displayName,
+        items,
+        activeEnvironment,
+        benchExtrasFromWorkspace({
+          collection: collectionGroups.find((group) => group.id === collectionId) ?? null,
+          globals,
+          folderPath,
+          concurrency,
+        }),
+        repeats,
+        (event) => {
+          setRunProgress(`Bench ${event.index}/${event.total}`);
+          setRunLive({
+            name: displayName,
+            status: event.failed > 0 || event.httpErrors > 0 ? 500 : 200,
+            elapsedMs: null,
+            error:
+              event.failed > 0 || event.httpErrors > 0
+                ? `${event.failed} failed · ${event.httpErrors} HTTP`
+                : null,
+            index: event.index,
+            total: event.total,
+          });
+        },
+      );
+      setBenchReport(report);
+      setShowBenchResults(true);
+      if (report.ok) {
+        toast.success(
+          "Bench finished",
+          `p50 ${Math.round(report.timing.p50Ms)} ms · p95 ${Math.round(report.timing.p95Ms)} ms`,
+        );
+      } else {
+        toast.error(
+          "Bench finished with failures",
+          `${report.failedRuns}/${report.repeats} runs failed`,
+        );
+      }
+      setRunProgress(
+        `Bench done · p50 ${Math.round(report.timing.p50Ms)} ms · p95 ${Math.round(report.timing.p95Ms)} ms`,
+      );
+    } catch (error) {
+      toast.error("Bench failed", error instanceof Error ? error.message : String(error));
+      setRunProgress(null);
+    } finally {
+      setRunningCollectionId(null);
+      setRunLive(null);
     }
   };
 
@@ -740,6 +864,27 @@ export function ExplorerPanel() {
                                 }
                               >
                                 <FileSpreadsheet className="size-3.5" />
+                              </TooltipIconButton>
+                              <TooltipIconButton
+                                variant="ghost"
+                                size="icon"
+                                className="explorer-action-btn"
+                                label="Bench collection (p50/p95)"
+                                disabled={items.length === 0 || runningCollectionId !== null}
+                                onClick={() =>
+                                  setBenchPrompt({
+                                    collectionId: group.id,
+                                    collectionName: group.name,
+                                    items,
+                                    repeats: String(DEFAULT_BENCH_REPEATS),
+                                  })
+                                }
+                              >
+                                {runningCollectionId === `${group.id}::bench` ? (
+                                  <LoaderCircle className="size-3.5 animate-spin" />
+                                ) : (
+                                  <Gauge className="size-3.5" />
+                                )}
                               </TooltipIconButton>
                               <AddFolderMenu
                                 collectionId={group.id}
@@ -1091,6 +1236,62 @@ export function ExplorerPanel() {
           }}
         />
       )}
+
+      {showBenchResults && benchReport && (
+        <BenchResultsPanel
+          report={benchReport}
+          onClose={() => setShowBenchResults(false)}
+          onRunAgain={() => {
+            setShowBenchResults(false);
+            const id = benchReport.collectionId ?? "";
+            setBenchPrompt({
+              collectionId: id,
+              collectionName: benchReport.collectionName ?? "Bench",
+              items: requestsForCollection(collections, id),
+              folderPath: benchReport.folderPath,
+              repeats: String(benchReport.repeats || DEFAULT_BENCH_REPEATS),
+            });
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={benchPrompt !== null}
+        onOpenChange={(open) => {
+          if (!open) setBenchPrompt(null);
+        }}
+        title="Bench collection"
+        description="Repeats the full collection run and reports p50 / p95 / mean latency. Desktop only."
+        confirmLabel="Start bench"
+        destructive={false}
+        onConfirm={() => {
+          if (!benchPrompt) return;
+          const payload = benchPrompt;
+          setBenchPrompt(null);
+          void handleBench({
+            collectionId: payload.collectionId,
+            collectionName: payload.collectionName,
+            items: payload.items,
+            folderPath: payload.folderPath,
+            repeats: clampBenchRepeats(Number(payload.repeats)),
+          });
+        }}
+      >
+        <label className="mt-3 block space-y-1.5 text-[12px]">
+          <span className="font-medium text-foreground">Repeats (1–50)</span>
+          <Input
+            type="number"
+            min={1}
+            max={50}
+            value={benchPrompt?.repeats ?? String(DEFAULT_BENCH_REPEATS)}
+            onChange={(event) =>
+              setBenchPrompt((current) =>
+                current ? { ...current, repeats: event.target.value } : current,
+              )
+            }
+          />
+        </label>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={clearHistoryOpen}

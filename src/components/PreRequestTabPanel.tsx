@@ -1,6 +1,7 @@
 import { useApp } from "@/machines";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { WorkspaceSnippetsPanel } from "@/components/WorkspaceSnippetsPanel";
 
 const PRE_REQUEST_TEMPLATE = `// Runs before the request is sent.
 // Set environment variables for this (and later) requests:
@@ -41,39 +42,47 @@ export function PreRequestTabPanel() {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium">Pre-request script</p>
-          <p className="text-xs text-muted-foreground">
-            Runs before Send. Use{" "}
-            <code className="rounded bg-muted px-1">pulse.environment.set</code> to write variables
-            that <code className="rounded bg-muted px-1">{"{{var}}"}</code> can read.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={handleUseTemplate}>
-            Template
-          </Button>
-          {PRE_REQUEST_SNIPPETS.map((snippet) => (
-            <Button
-              key={snippet.label}
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => insertSnippet(snippet.code)}
-            >
-              {snippet.label}
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_300px]">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-medium">Pre-request script</p>
+            <p className="text-xs text-muted-foreground">
+              Runs before Send. Use{" "}
+              <code className="rounded bg-muted px-1">pulse.environment.set</code> to write
+              variables that <code className="rounded bg-muted px-1">{"{{var}}"}</code> can read.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={handleUseTemplate}>
+              Template
             </Button>
-          ))}
+            {PRE_REQUEST_SNIPPETS.map((snippet) => (
+              <Button
+                key={snippet.label}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => insertSnippet(snippet.code)}
+              >
+                {snippet.label}
+              </Button>
+            ))}
+          </div>
         </div>
+        <Textarea
+          value={request.preRequestScript}
+          onChange={(event) => updateRequest({ preRequestScript: event.target.value })}
+          spellCheck={false}
+          className="min-h-[280px] font-mono text-xs leading-relaxed"
+          placeholder={PRE_REQUEST_TEMPLATE}
+        />
       </div>
-      <Textarea
-        value={request.preRequestScript}
-        onChange={(event) => updateRequest({ preRequestScript: event.target.value })}
-        spellCheck={false}
-        className="min-h-[280px] font-mono text-xs leading-relaxed"
-        placeholder={PRE_REQUEST_TEMPLATE}
+      <WorkspaceSnippetsPanel
+        scope="pre-request"
+        script={request.preRequestScript}
+        onChangeScript={(preRequestScript) => updateRequest({ preRequestScript })}
+        className="self-start"
       />
     </div>
   );

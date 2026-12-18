@@ -94,6 +94,7 @@ pub const PYTHON_PARITY_TOOLS: &[&str] = &[
     "pulse_filter_sse",
     "pulse_route_agent",
     "pulse_pretty_sorted",
+    "pulse_logs",
 ];
 
 /// Every named catalog group (for help + tests).

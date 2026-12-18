@@ -1,6 +1,6 @@
 [package]
 name = "pulse-mcp"
-version = "2.5.0"
+version = "2.6.0"
 edition = "2021"
 description = "Pulse MCP stdio server (Rust) — Git workspace + HTTP via pulse-core"
 
@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 pulse-core = { path = "../pulse-core" }
+pulse-log = { path = "../pulse-log" }
 serde_json = "1"
 serde_yaml = "0.9"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

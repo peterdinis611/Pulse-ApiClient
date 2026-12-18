@@ -67,7 +67,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "api-client"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -3600,11 +3600,12 @@ dependencies = [
 
 [[package]]
 name = "pulse-core"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "base64 0.22.1",
  "boa_engine",
  "futures-util",
+ "pulse-log",
  "regex",
  "reqwest 0.12.28",
  "serde",
@@ -3615,10 +3616,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-log"
+version = "2.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-mcp"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "pulse-core",
+ "pulse-log",
  "serde_json",
  "serde_yaml",
  "tokio",
@@ -3626,9 +3636,11 @@ dependencies = [
 
 [[package]]
 name = "pulse-native"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
+ "base64 0.22.1",
  "pulse-core",
+ "pulse-log",
  "pyo3",
  "serde_json",
  "tokio",

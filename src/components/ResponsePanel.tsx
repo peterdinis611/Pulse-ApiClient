@@ -32,6 +32,7 @@ import { TimingWaterfall } from "@/components/TimingWaterfall";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollAreaWithTop } from "@/components/ui/scroll-area-with-top";
+import { ContractCheckPanel } from "@/components/ContractCheckPanel";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** Cap pretty/raw text and tree size so huge payloads cannot freeze the UI. */
@@ -434,6 +435,7 @@ export function ResponsePanel() {
                   description="Add tests or a JSON Schema in the Tests tab, send the request, then click Run tests."
                 />
               )}
+              {request && <ContractCheckPanel className="mt-4" request={request} response={response} />}
             </>
           )}
 

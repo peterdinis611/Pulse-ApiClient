@@ -8,6 +8,8 @@ export function resolveRequestForSend(input: {
   folder?: string | null;
   globals?: KeyValue[];
   environment?: Environment | null;
+  /** Workspace `.env` secrets — resolved via `{{secret.NAME}}`. */
+  secrets?: KeyValue[];
 }): { request: ApiRequest; environment: Environment | null } {
   const inherited = applyRequestInheritance(
     input.request,
@@ -19,6 +21,7 @@ export function resolveRequestForSend(input: {
     input.collection?.variables,
     collectFolderVariables(input.collection ?? null, input.folder),
     input.environment?.variables,
+    input.secrets,
   ]);
   return {
     request: inherited,

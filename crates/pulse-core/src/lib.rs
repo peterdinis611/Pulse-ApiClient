@@ -9,7 +9,10 @@ pub mod curl;
 pub mod git_cmd;
 pub mod graphql;
 pub mod graphql_ws;
+pub mod grpc;
 pub mod har;
+pub mod history_analytics;
+pub mod http_meta;
 pub mod inherit;
 pub mod json_assertions;
 pub mod json_diff;
@@ -47,7 +50,7 @@ pub use agent_rag::{
     search_documents, search_rag, upsert_rag_docs, upsert_rag_document, HybridFilters, RagDocument,
     RagHit,
 };
-pub use bench::{compare_bench, run_bench, run_bench_with_progress};
+pub use bench::{aggregate_bench_runs, compare_bench, run_bench, run_bench_with_progress};
 pub use collection_run::{
     run_collection, run_collection_with_progress, CollectionRunInput, CollectionRunResult, CollectionRunStep,
 };
@@ -55,7 +58,24 @@ pub use collections_transfer::{
     detect_format as detect_collection_format, export_collection, import_collection,
 };
 pub use curl::{curl_to_payload, payload_to_curl};
+pub use grpc::{
+    build_grpc_url, build_grpc_url_with_tls, decode_grpc_frames, describe_grpc_target,
+    encode_grpc_frame, ensure_grpc_port, grpc_content_type, grpc_status_name, grpc_target,
+    grpc_web_content_type, is_grpc_ok, is_grpc_url, parse_grpc_target, parse_grpc_trailers,
+    GrpcFrame, GrpcTarget,
+};
 pub use har::{har_to_pulse, history_to_har, pulse_to_har};
+pub use history_analytics::{
+    compact_endpoint_paths, empty_analytics, endpoint_key, format_history_analytics_markdown,
+    format_ms as format_history_ms, format_percent as format_history_percent, is_failed_status,
+    percentile as history_percentile, status_bucket, summarize_history, summarize_history_json,
+    EndpointStat, HistoryAnalytics, SeriesPoint, StatusBucket,
+};
+pub use http_meta::{
+    content_type_mime, is_graphql_content_type, is_json_content_type, is_safe_method,
+    looks_like_json_body, parse_rate_limit_headers, parse_retry_after, rate_limit_to_json,
+    status_bucket as http_status_bucket, status_class, RateLimitInfo, RetryAfter, StatusClass,
+};
 pub use junit::to_junit;
 pub use report::{summarize_run, summarize_run_value};
 pub use git_cmd::{git_add, git_commit, git_diff_stat, git_status, GitFileStatus, GitStatus};
@@ -74,7 +94,10 @@ pub use test_runner::{
     read_json_path, run_http_tests, run_pre_request_script, run_pre_request_script_with_env, EnvMutation,
     PreRequestResult, TestCaseResult, TestRunResult,
 };
-pub use contract::{breaking_diff, check_workspace, compare_to_schema, ContractReport};
+pub use contract::{
+    breaking_diff, check_response as check_response_contract, check_workspace, compare_to_schema,
+    ContractReport, ResponseContractReport,
+};
 pub use json_diff::{
     compare as diff_compare, compare_raw as diff_compare_raw, compare_raw_report as diff_compare_raw_report,
     compare_report as diff_compare_report, path_changes as diff_path_changes, pretty_any,

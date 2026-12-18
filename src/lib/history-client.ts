@@ -5,6 +5,7 @@ import { canUseTauriIpc } from "./tauri-runtime";
 
 export const HISTORY_PAGE_SIZE = 50;
 export const HISTORY_OVERVIEW_LIMIT = 100;
+export const HISTORY_OVERVIEW_PAGE_SIZE = 20;
 export const HISTORY_SEARCH_LIMIT = 100;
 
 export type HistoryPage = {

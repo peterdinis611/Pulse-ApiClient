@@ -18,6 +18,8 @@ type ConfirmDialogProps = {
   trigger?: ReactNode;
   title: string;
   description: string;
+  /** Extra body content between description and footer (e.g. inputs). */
+  children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -32,6 +34,7 @@ export function ConfirmDialog({
   trigger,
   title,
   description,
+  children,
   confirmLabel = "Delete",
   cancelLabel = "Cancel",
   destructive = true,
@@ -52,6 +55,7 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction

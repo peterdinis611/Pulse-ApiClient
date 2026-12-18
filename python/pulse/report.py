@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 
 def percentile(values: list[float], pct: float) -> float:
     if not values:
@@ -25,6 +27,13 @@ def step_elapsed_ms(step: dict) -> float | None:
 
 
 def summarize_run(result: dict) -> dict:
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "summarize_run_json"):
+            return json.loads(pulse_native.summarize_run_json(json.dumps(result)))
+    except ImportError:
+        pass
     steps = result.get("steps") or []
     timings = [ms for step in steps if (ms := step_elapsed_ms(step)) is not None]
     failures = []

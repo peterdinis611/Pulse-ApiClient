@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "pulse": {
-      "command": "${workspaceFolder}/.venv/bin/python",
-      "args": ["${workspaceFolder}/python/pulse_mcp.py"],
+      "command": "cargo",
+      "args": ["run", "-q", "-p", "pulse-mcp"],
       "env": {
         "PULSE_WORKSPACE": "${workspaceFolder}/python/examples/git-workspace"
       }

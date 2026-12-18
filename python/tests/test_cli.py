@@ -27,6 +27,8 @@ class CliHelpTests(unittest.TestCase):
         self.assertIn("mock start", text)
         self.assertIn("pre-request", text)
         self.assertIn("agent", text)
+        self.assertIn("history", text)
+        self.assertIn("grpc describe", text)
 
     def test_agent_curl_and_help(self) -> None:
         buf = io.StringIO()

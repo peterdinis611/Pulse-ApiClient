@@ -85,7 +85,7 @@ from .workspace import (
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "pulse"
-SERVER_VERSION = "2.5.0"
+SERVER_VERSION = "2.6.0"
 
 PYTHON_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = PYTHON_ROOT.parent
@@ -1425,6 +1425,61 @@ def tool_junit(arguments: dict) -> dict:
     return _json({"path": _mcp_path(written), "failures": failures})
 
 
+def tool_history_analytics(arguments: dict) -> dict:
+    from pulse.history_analytics import format_markdown, summarize_history
+
+    raw = arguments.get("entries", arguments.get("history"))
+    if isinstance(raw, str):
+        raw = json.loads(raw)
+    if isinstance(raw, dict) and isinstance(raw.get("history"), list):
+        entries = raw["history"]
+    elif isinstance(raw, list):
+        entries = raw
+    else:
+        return _text("entries must be a history JSON array", error=True)
+    top_n = int(arguments.get("topN") or arguments.get("top") or 3)
+    if arguments.get("markdown"):
+        return _text(format_markdown(entries, top_n))
+    return _json(summarize_history(entries, top_n))
+
+
+def tool_grpc(arguments: dict) -> dict:
+    from pulse import grpc_util
+
+    action = str(arguments.get("action") or "describe")
+    if action == "describe":
+        url = str(arguments.get("url") or "")
+        if not url:
+            return _text("url is required", error=True)
+        return _json(grpc_util.describe(url))
+    if action == "status":
+        code = int(arguments.get("code") or 0)
+        return _json({"code": code, "name": grpc_util.status_name(code), "ok": code == 0})
+    if action == "trailers":
+        return _json(grpc_util.parse_trailers(str(arguments.get("raw") or "")))
+    return _text(f"Unknown grpc action: {action}", error=True)
+
+
+def tool_logs(arguments: dict) -> dict:
+    from pulse import log as pulse_log
+
+    if arguments.get("clear"):
+        pulse_log.clear()
+        return _text("cleared")
+    if level := arguments.get("level"):
+        try:
+            pulse_log.set_level(str(level))
+        except SystemExit as error:
+            return _text(str(error), error=True)
+    limit = arguments.get("limit")
+    return _json(
+        {
+            "level": pulse_log.current_level(),
+            "entries": pulse_log.recent(int(limit) if limit is not None else 100),
+        }
+    )
+
+
 def tool_mock_start(arguments: dict) -> dict:
     native = _native()
     if not hasattr(native, "mock_start_json"):
@@ -1507,6 +1562,9 @@ TOOLS: dict[str, Callable[[dict], dict]] = {
     "pulse_graphql_ws": tool_graphql_ws,
     "pulse_workspace_init": tool_workspace_init,
     "pulse_junit": tool_junit,
+    "pulse_history_analytics": tool_history_analytics,
+    "pulse_grpc": tool_grpc,
+    "pulse_logs": tool_logs,
     "pulse_mock_start": tool_mock_start,
     "pulse_mock_stop": tool_mock_stop,
     "pulse_agent": tool_agent,
@@ -2030,6 +2088,50 @@ TOOL_DEFS = [
                 "suiteName": {"type": "string"},
                 "name": {"type": "string", "description": "Output filename stem"},
                 "inline": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "pulse_history_analytics",
+        "description": "Latency / fail-rate summary over a history entry array (Overview parity).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["entries"],
+            "properties": {
+                "entries": {
+                    "description": "History array, JSON string, or { history: [...] }",
+                },
+                "history": {"type": "array"},
+                "topN": {"type": "integer"},
+                "markdown": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "pulse_grpc",
+        "description": "Experimental gRPC helpers: describe URL, status name, or parse trailers.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "description": "describe | status | trailers",
+                },
+                "url": {"type": "string"},
+                "code": {"type": "integer"},
+                "raw": {"type": "string", "description": "Trailer text for action=trailers"},
+            },
+        },
+    },
+    {
+        "name": "pulse_logs",
+        "description": "Read or clear the pulse-log ring buffer; optionally set level.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer"},
+                "level": {"type": "string"},
+                "clear": {"type": "boolean"},
             },
         },
     },

@@ -23,7 +23,7 @@ export type MainView =
   | "mcp"
   | "agent";
 
-export type RequestProtocol = "http" | "websocket" | "sse";
+export type RequestProtocol = "http" | "websocket" | "sse" | "grpc";
 
 export type WebSocketStatus = "idle" | "connecting" | "open" | "closing" | "closed" | "error";
 
