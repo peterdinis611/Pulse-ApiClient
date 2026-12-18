@@ -420,6 +420,44 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
     ],
   },
+  {
+    version: "2.6.0",
+    date: "2026-12-18",
+    title: {
+      en: "Rust MCP parity & safer out resources",
+      sk: "Rust MCP parita a bezpečnejšie out resources",
+    },
+    summary: {
+      en: "pulse-mcp is modular with Python tool parity (bench, HAR, collections, OpenAPI, junit, last-run), progress notifications, and hardened pulse://out/* + richer import fidelity.",
+      sk: "pulse-mcp je modulárny s paritou voči Python toolom (bench, HAR, kolekcie, OpenAPI, junit, last-run), progress notifikáciami a spevneným pulse://out/* + bohatším importom.",
+    },
+    changes: [
+      {
+        id: "mcp-modular-parity",
+        title: { en: "Modular pulse-mcp + Python parity", sk: "Modulárny pulse-mcp + Python parita" },
+        detail: {
+          en: "Rust MCP twin covers bench/HAR/import-export/OpenAPI file flows/junit/last_run/validate_run, plus prompts, last-run resources, filter_sse, route_agent, and sorted pretty/diff helpers.",
+          sk: "Rust MCP twin pokrýva bench/HAR/import-export/OpenAPI file flows/junit/last_run/validate_run, plus prompty, last-run resources, filter_sse, route_agent a sorted pretty/diff helpery.",
+        },
+      },
+      {
+        id: "core-engines",
+        title: { en: "Core engines in pulse-core", sk: "Core enginy v pulse-core" },
+        detail: {
+          en: "Bench, HAR, collections transfer, junit, and run reports live in pulse-core so desktop, native, and MCP share one implementation.",
+          sk: "Bench, HAR, collections transfer, junit a run reporty žijú v pulse-core — desktop, native aj MCP zdieľajú jednu implementáciu.",
+        },
+      },
+      {
+        id: "mcp-safety-fidelity",
+        title: { en: "Safer out/* & richer imports", sk: "Bezpečnejšie out/* a bohatší import" },
+        detail: {
+          en: "pulse://out/{name} is sandboxed against path traversal; last-run has summary + full resources; Bruno/Insomnia import keeps headers, query, body, and scripts; IDs stay unique under batch load.",
+          sk: "pulse://out/{name} je sandboxovaný proti path traversal; last-run má summary + full; Bruno/Insomnia import drží headers, query, body a skripty; ID ostávajú unikátne aj pri dávkovom importe.",
+        },
+      },
+    ],
+  },
 ];
 
 export function parseSemver(version: string): [number, number, number] {
