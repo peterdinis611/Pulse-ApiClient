@@ -25,6 +25,8 @@ use tools::dispatch_tool;
 
 /// Run the MCP stdio loop until stdin closes.
 pub async fn serve() {
+    pulse_log::init_from_env();
+    pulse_log::info!("pulse.mcp", "stdio server ready");
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     for line in stdin.lock().lines() {

@@ -1,0 +1,9 @@
+[package]
+name = "pulse-log"
+version = "2.6.0"
+edition = "2021"
+description = "Lightweight structured logging for Pulse (CLI, MCP, core, native)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

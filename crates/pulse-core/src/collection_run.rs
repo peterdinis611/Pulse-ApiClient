@@ -218,6 +218,14 @@ where
         iterations: rows.len() as u32,
     };
 
+    pulse_log::info!(
+        "pulse.run",
+        "collection started";
+        "collection" => &result.collection_name,
+        "requests" => input.requests.len(),
+        "iterations" => result.iterations,
+    );
+
     if !needs_sequential(&input) && input.requests.len() > 1 {
         if let Some(batch) = send_batch.as_mut() {
             let env = input.environment.as_ref().map(|item| item.variables.clone()).unwrap_or_default();
@@ -259,6 +267,15 @@ where
                 on_step(&step, (index as u32) + 1, total);
                 result.steps.push(step);
             }
+            pulse_log::info!(
+                "pulse.run",
+                "collection finished";
+                "collection" => &result.collection_name,
+                "passed" => result.passed,
+                "failed" => result.failed,
+                "steps" => result.steps.len(),
+                "mode" => "batch",
+            );
             return result;
         }
     }
@@ -304,6 +321,14 @@ where
             result.steps.push(step);
         }
     }
+    pulse_log::info!(
+        "pulse.run",
+        "collection finished";
+        "collection" => &result.collection_name,
+        "passed" => result.passed,
+        "failed" => result.failed,
+        "steps" => result.steps.len(),
+    );
     result
 }
 
@@ -312,7 +337,13 @@ mod tests {
     use super::*;
     use std::future::Ready;
     use std::sync::atomic::{AtomicU32, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, Once};
+
+    static SILENCE_LOGS: Once = Once::new();
+
+    fn silence_logs() {
+        SILENCE_LOGS.call_once(|| pulse_log::init(None));
+    }
 
     type NoBatch = fn(Vec<HttpRequestPayload>) -> Ready<Vec<(Option<HttpResponsePayload>, Option<String>)>>;
 
@@ -362,6 +393,7 @@ mod tests {
 
     #[tokio::test]
     async fn sequential_retries_failed_send_until_success() {
+        silence_logs();
         let attempts = Arc::new(AtomicU32::new(0));
         let counter = attempts.clone();
         let result = run_collection(

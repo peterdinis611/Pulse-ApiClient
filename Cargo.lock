@@ -3605,6 +3605,7 @@ dependencies = [
  "base64 0.22.1",
  "boa_engine",
  "futures-util",
+ "pulse-log",
  "regex",
  "reqwest 0.12.28",
  "serde",
@@ -3615,10 +3616,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-log"
+version = "2.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-mcp"
 version = "2.6.0"
 dependencies = [
  "pulse-core",
+ "pulse-log",
  "serde_json",
  "serde_yaml",
  "tokio",
@@ -3630,6 +3640,7 @@ version = "2.6.0"
 dependencies = [
  "base64 0.22.1",
  "pulse-core",
+ "pulse-log",
  "pyo3",
  "serde_json",
  "tokio",

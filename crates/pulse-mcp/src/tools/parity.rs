@@ -105,6 +105,7 @@ pub(crate) async fn dispatch_parity(
         "pulse_filter_sse" => tool_filter_sse(arguments),
         "pulse_route_agent" => tool_route_agent(arguments),
         "pulse_pretty_sorted" => tool_pretty_sorted(arguments),
+        "pulse_logs" => tool_logs(arguments),
         _ => return None,
     })
 }
@@ -775,6 +776,33 @@ fn tool_pretty_sorted(arguments: &Value) -> Value {
         return text("raw is required", true);
     }
     text(pretty_any_sorted(&raw), false)
+}
+
+fn tool_logs(arguments: &Value) -> Value {
+    if arguments.get("clear") == Some(&Value::Bool(true)) {
+        pulse_log::clear_recent();
+        return text("cleared", false);
+    }
+    if let Some(level) = arguments.get("level").and_then(|v| v.as_str()) {
+        if matches!(level.trim().to_ascii_lowercase().as_str(), "off" | "none" | "silent") {
+            pulse_log::set_level(None);
+        } else if let Some(parsed) = pulse_log::parse_level_filter(level) {
+            pulse_log::set_level(Some(parsed));
+        } else {
+            return text(format!("unknown log level: {level}"), true);
+        }
+    }
+    let limit = arguments
+        .get("limit")
+        .and_then(|v| v.as_u64())
+        .map(|v| v as usize);
+    json_text(
+        &json!({
+            "level": pulse_log::current_level().map(|l| l.as_str()).unwrap_or("off"),
+            "entries": pulse_log::recent_json(limit.or(Some(100))),
+        }),
+        false,
+    )
 }
 
 pub(crate) async fn mock_start_on_port(arguments: &Value) -> Value {

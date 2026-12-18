@@ -12,6 +12,7 @@ pub(crate) fn workspace_resources(root: &str) -> Vec<Value> {
     let mut resources = vec![
         json!({"uri": "pulse://last-run", "name": "last-run", "mimeType": "application/json", "description": "Most recent collection run"}),
         json!({"uri": "pulse://last-run/full", "name": "last-run-full", "mimeType": "application/json", "description": "Full most recent collection run payload"}),
+        json!({"uri": "pulse://logs", "name": "logs", "mimeType": "application/json", "description": "Recent pulse-log ring buffer"}),
         json!({"uri": "pulse://workspace/requests", "name": "workspace-requests", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/environments", "name": "workspace-environments", "mimeType": "application/json"}),
         json!({"uri": "pulse://workspace/history", "name": "workspace-history", "mimeType": "application/json"}),
@@ -62,6 +63,16 @@ pub(crate) fn workspace_resources(root: &str) -> Vec<Value> {
 }
 
 pub(crate) fn read_workspace_resource(uri: &str) -> Result<Value, String> {
+    if uri == "pulse://logs" {
+        let contents = pulse_log::recent_json(Some(200));
+        return Ok(json!({
+            "contents": [{
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&contents).unwrap_or_default()
+            }]
+        }));
+    }
     if uri == "pulse://last-run" {
         let contents = match load_last_run() {
             Some(value) => summarize_run_value(&value),

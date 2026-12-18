@@ -1099,6 +1099,18 @@ pub(crate) fn tools() -> Value {
             }
         },
         {
+            "name": "pulse_logs",
+            "description": "Read or clear the pulse-log ring buffer; optionally set level (trace|debug|info|warn|error|off)",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer" },
+                    "level": { "type": "string" },
+                    "clear": { "type": "boolean" }
+                }
+            }
+        },
+        {
             "name": "pulse_help",
             "description": "List Pulse MCP tools, prompts, and workspace resources",
             "inputSchema": { "type": "object", "properties": {} }

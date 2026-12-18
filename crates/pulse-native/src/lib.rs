@@ -5,6 +5,7 @@ mod contract_diff;
 mod graphql;
 mod http;
 mod http_meta;
+mod log;
 mod mock;
 mod sse;
 mod transfer;
@@ -16,6 +17,7 @@ use contract_diff::*;
 use graphql::*;
 use http::*;
 use http_meta::*;
+use log::*;
 use mock::*;
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
@@ -108,5 +110,11 @@ fn pulse_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse_retry_after_json, m)?)?;
     m.add_function(wrap_pyfunction!(parse_rate_limit_headers_json, m)?)?;
     m.add_function(wrap_pyfunction!(is_safe_method_json, m)?)?;
+    m.add_function(wrap_pyfunction!(log_init_json, m)?)?;
+    m.add_function(wrap_pyfunction!(log_set_level_json, m)?)?;
+    m.add_function(wrap_pyfunction!(log_current_level_json, m)?)?;
+    m.add_function(wrap_pyfunction!(log_write_json, m)?)?;
+    m.add_function(wrap_pyfunction!(log_recent_json, m)?)?;
+    m.add_function(wrap_pyfunction!(log_clear_json, m)?)?;
     Ok(())
 }

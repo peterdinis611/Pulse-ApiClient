@@ -493,7 +493,7 @@ Cursor (and other MCP clients) call the Pulse engine over stdio via one Python s
 - Python fallback: `bun run pulse:mcp:python` (`python/pulse_mcp.py`) while migrating scripts/CI
 - Set `PULSE_WORKSPACE` to the same Git folder the desktop attached
 - Resources: `pulse://examples/pets.json`, `pulse://last-run`, `pulse://openapi/{file}`, `pulse://out/{file}`, `pulse://workspace/requests|environments|history|pending`, `pulse://workspace/request/{id}`
-- Tools: pulse_workspace_*, pulse_send, pulse_run_collection, pulse_bench, pulse_write_collection, pulse_pre_request, pulse_interpolate, pulse_run_tests, pulse_openapi, pulse_har, pulse_schema, pulse_diff, pulse_export_openapi, pulse_graphql, pulse_curl, pulse_agent (local intents, no LLM), pulse_snippet (curl/fetch/httpie/python/axios/okhttp/reqwest/swift), pulse_mock_start/stop, pulse_last_run, pulse_validate_run, pulse_contract, pulse_junit, pulse_history_analytics, pulse_grpc, pulse_help
+- Tools: pulse_workspace_*, pulse_send, pulse_run_collection, pulse_bench, pulse_write_collection, pulse_pre_request, pulse_interpolate, pulse_run_tests, pulse_openapi, pulse_har, pulse_schema, pulse_diff, pulse_export_openapi, pulse_graphql, pulse_curl, pulse_agent (local intents, no LLM), pulse_snippet (curl/fetch/httpie/python/axios/okhttp/reqwest/swift), pulse_mock_start/stop, pulse_last_run, pulse_validate_run, pulse_contract, pulse_junit, pulse_history_analytics, pulse_grpc, pulse_logs, pulse_help
 - Prompts: run_and_explain, openapi_to_pulse, compare_responses, graphql_introspect, curl_import, export_openapi, explain_last_run, validate_schema, send_saved_request, workspace_status, contract_check, import_openapi_workspace
 - Long collection runs and bench emit MCP progress (request name, status, ms) after each step
 - OpenAPI/HAR write to `python/examples/.out/` and return a POSIX path — not a huge JSON blob
@@ -513,8 +513,9 @@ Cursor (and other MCP clients) call the Pulse engine over stdio via one Python s
 
 Shared engine under crates/ — pulse-core modules, pulse-native (PyO3), pulse-mcp, and pulse-contract. Desktop src-tauri consumes the same core.
 
-- Layout — `crates/pulse-core` (library), `crates/pulse-native` (PyO3 abi3-py310), `crates/pulse-mcp` (optional Rust stdio MCP), `pulse-contract` binary in pulse-core; desktop `src-tauri` depends on pulse-core for IPC
+- Layout — `crates/pulse-core` (library), `crates/pulse-log` (structured logging), `crates/pulse-native` (PyO3 abi3-py310), `crates/pulse-mcp` (optional Rust stdio MCP), `pulse-contract` binary in pulse-core; desktop `src-tauri` depends on pulse-core for IPC
 - Versions — keep `crates/*/Cargo.toml`, `src-tauri/Cargo.toml`, and root `package.json` in lockstep (currently 2.6.0)
+- `pulse-log` — levels, pretty/JSON sinks, in-memory ring buffer; env `PULSE_LOG` / `RUST_LOG`; macros `info!` / `warn!` / …; MCP `pulse_logs` + `pulse://logs`
 - `pulse-core` · `workspace_fs` — load/save Git YAML workspace, pending mutations, agent history append/read, dotenv secrets strip, migrate legacy `*.pulse.json`
 - `pulse-core` · `vars` / `secrets` / `prepare` — variable substitute, secret placeholders, interpolate → `HttpRequestPayload`
 - `pulse-core` · `script_engine` / `test_runner` / `collection_run` — boa_engine pre-request + tests, collection runner with progress callbacks
