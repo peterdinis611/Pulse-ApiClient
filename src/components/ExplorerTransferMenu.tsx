@@ -1,13 +1,10 @@
-import { useRef, useState } from "react";
-import { Download, FileUp, FileJson, LoaderCircle, Upload } from "lucide-react";
-import {
-  inspectCollectionImport,
-  summarizeWorkspaceExport,
-  workspaceExportFilename,
-} from "@/lib/collection-io";
+import { useState } from "react";
+import { Download, FileUp, FileJson, Upload } from "lucide-react";
+import { summarizeWorkspaceExport, workspaceExportFilename } from "@/lib/collection-io";
 import { downloadJson } from "@/lib/download";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
+import { CollectionImportUploader } from "@/components/CollectionImportUploader";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,11 +33,15 @@ export function ExplorerTransferMenu({
   onOpenApiExplorer,
   className,
 }: ExplorerTransferMenuProps) {
-  const importRef = useRef<HTMLInputElement>(null);
-  const harRef = useRef<HTMLInputElement>(null);
-  const [importing, setImporting] = useState(false);
+  const [uploaderOpen, setUploaderOpen] = useState(false);
+  const [preferHar, setPreferHar] = useState(false);
   const hasCollections = collectionCount > 0;
   const exportSummary = summarizeWorkspaceExport(collectionCount, requestCount);
+
+  const openUploader = (har = false) => {
+    setPreferHar(har);
+    setUploaderOpen(true);
+  };
 
   const handleExportAll = () => {
     if (!hasCollections) {
@@ -52,48 +53,6 @@ export function ExplorerTransferMenu({
     toast.success("Exported all collections", `${exportSummary} → ${filename}`);
   };
 
-  const handleImportFile = async (file: File | undefined) => {
-    if (!file) return;
-    setImporting(true);
-    try {
-      const raw = await file.text();
-      const inspection = inspectCollectionImport(raw);
-      if (inspection.format === "unknown") {
-        toast.error(
-          "Unrecognized file",
-          "Use Pulse, Postman, Bruno, Insomnia, HAR, or OpenAPI JSON/YAML.",
-        );
-        return;
-      }
-
-      await importCollections(raw);
-
-      const detailParts = [inspection.label];
-      if (inspection.collectionCount > 0) {
-        detailParts.push(
-          inspection.collectionCount === 1
-            ? "1 collection"
-            : `${inspection.collectionCount} collections`,
-        );
-      }
-      if (inspection.requestCount > 0) {
-        detailParts.push(
-          inspection.requestCount === 1 ? "1 request" : `${inspection.requestCount} requests`,
-        );
-      }
-      toast.success("Imported", `${detailParts.join(" · ")} · ${file.name}`);
-    } catch (error) {
-      toast.error(
-        "Import failed",
-        error instanceof Error ? error.message : "Could not read that file.",
-      );
-    } finally {
-      setImporting(false);
-      if (importRef.current) importRef.current.value = "";
-      if (harRef.current) harRef.current.value = "";
-    }
-  };
-
   return (
     <div className={cn("flex items-center gap-0.5", className)} data-tour="openapi-import">
       <TooltipIconButton
@@ -101,14 +60,9 @@ export function ExplorerTransferMenu({
         size="icon"
         className="size-7 text-muted-foreground hover:text-foreground"
         label="Import collection (Pulse, Postman, Bruno, Insomnia, HAR, OpenAPI)"
-        disabled={importing}
-        onClick={() => importRef.current?.click()}
+        onClick={() => openUploader(false)}
       >
-        {importing ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <Upload className="size-3.5" />
-        )}
+        <Upload className="size-3.5" />
       </TooltipIconButton>
 
       <DropdownMenu>
@@ -139,21 +93,21 @@ export function ExplorerTransferMenu({
             </span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => importRef.current?.click()} disabled={importing}>
+          <DropdownMenuItem onClick={() => openUploader(false)}>
             <FileUp className="size-3.5" />
             <span className="flex min-w-0 flex-col items-start gap-0.5">
               <span>Import file…</span>
               <span className="text-[11px] font-normal text-muted-foreground">
-                Auto-detects format
+                Drag & drop · auto-detects format
               </span>
             </span>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => harRef.current?.click()} disabled={importing}>
+          <DropdownMenuItem onClick={() => openUploader(true)}>
             <FileJson className="size-3.5" />
             <span className="flex min-w-0 flex-col items-start gap-0.5">
               <span>Import HAR…</span>
               <span className="text-[11px] font-normal text-muted-foreground">
-                Browser / proxy capture → requests (pulse-core)
+                Browser / proxy capture → requests
               </span>
             </span>
           </DropdownMenuItem>
@@ -171,19 +125,11 @@ export function ExplorerTransferMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <input
-        ref={importRef}
-        type="file"
-        accept="application/json,.json,.yaml,.yml,.har"
-        hidden
-        onChange={(event) => void handleImportFile(event.target.files?.[0])}
-      />
-      <input
-        ref={harRef}
-        type="file"
-        accept=".har,application/json,.json"
-        hidden
-        onChange={(event) => void handleImportFile(event.target.files?.[0])}
+      <CollectionImportUploader
+        open={uploaderOpen}
+        onOpenChange={setUploaderOpen}
+        importCollections={importCollections}
+        preferHar={preferHar}
       />
     </div>
   );

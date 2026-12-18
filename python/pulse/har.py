@@ -1,11 +1,23 @@
 from __future__ import annotations
 
+import json
 from urllib.parse import urlparse
 
 from ._util import kv, uid
 
 
 def har_to_pulse(har: dict) -> dict:
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "har_to_pulse_json"):
+            return json.loads(pulse_native.har_to_pulse_json(json.dumps(har)))
+    except ImportError:
+        pass
+    return _har_to_pulse_py(har)
+
+
+def _har_to_pulse_py(har: dict) -> dict:
     entries = ((har.get("log") or {}).get("entries")) or har.get("entries") or []
     collection_id = uid("col")
     collection = {
@@ -198,6 +210,13 @@ def history_to_har(entries: list[dict], *, creator: str = "Pulse", version: str 
 
 def pulse_to_har(payload: dict) -> dict:
     """Export a Pulse collection dump (or history array) as HAR."""
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "pulse_to_har_json"):
+            return json.loads(pulse_native.pulse_to_har_json(json.dumps(payload)))
+    except ImportError:
+        pass
     if isinstance(payload.get("log"), dict):
         return payload
     history = payload.get("history")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 
 
 def _esc(value: object) -> str:
@@ -8,6 +9,13 @@ def _esc(value: object) -> str:
 
 
 def to_junit(result: dict, suite_name: str | None = None) -> str:
+    try:
+        import pulse_native
+
+        if hasattr(pulse_native, "to_junit_xml"):
+            return pulse_native.to_junit_xml(json.dumps(result), suite_name)
+    except ImportError:
+        pass
     name = suite_name or result.get("collectionName") or "pulse"
     steps = result.get("steps") or []
     failures = 0

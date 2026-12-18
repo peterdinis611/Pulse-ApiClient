@@ -1016,6 +1016,39 @@ pub(crate) fn tools() -> Value {
             }
         },
         {
+            "name": "pulse_history_analytics",
+            "description": "Latency / fail-rate summary over a history entry array (Overview parity)",
+            "inputSchema": {
+                "type": "object",
+                "required": ["entries"],
+                "properties": {
+                    "entries": {
+                        "description": "History array, or JSON string / { history: [...] }",
+                        "type": ["array", "string", "object"]
+                    },
+                    "history": { "type": "array" },
+                    "topN": { "type": "integer" },
+                    "markdown": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "pulse_grpc",
+            "description": "Experimental gRPC helpers: describe URL, status name, or parse trailers",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "describe | status | trailers"
+                    },
+                    "url": { "type": "string" },
+                    "code": { "type": "integer" },
+                    "raw": { "type": "string", "description": "Trailer text for action=trailers" }
+                }
+            }
+        },
+        {
             "name": "pulse_last_run",
             "description": "Return the last collection run (summary by default, full=true for raw)",
             "inputSchema": {

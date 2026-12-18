@@ -12,6 +12,7 @@ pub mod graphql_ws;
 pub mod grpc;
 pub mod har;
 pub mod history_analytics;
+pub mod http_meta;
 pub mod inherit;
 pub mod json_assertions;
 pub mod json_diff;
@@ -69,6 +70,11 @@ pub use history_analytics::{
     format_ms as format_history_ms, format_percent as format_history_percent, is_failed_status,
     percentile as history_percentile, status_bucket, summarize_history, summarize_history_json,
     EndpointStat, HistoryAnalytics, SeriesPoint, StatusBucket,
+};
+pub use http_meta::{
+    content_type_mime, is_graphql_content_type, is_json_content_type, is_safe_method,
+    looks_like_json_body, parse_rate_limit_headers, parse_retry_after, rate_limit_to_json,
+    status_bucket as http_status_bucket, status_class, RateLimitInfo, RetryAfter, StatusClass,
 };
 pub use junit::to_junit;
 pub use report::{summarize_run, summarize_run_value};

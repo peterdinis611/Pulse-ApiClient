@@ -93,21 +93,15 @@ struct HistoryEntryIn {
     response: Option<HistoryResponse>,
 }
 
-pub fn is_failed_status(status: u16) -> bool {
-    status == 0 || status >= 400
-}
+pub use crate::http_meta::is_failed_status;
 
 pub fn status_bucket(status: u16) -> StatusBucket {
-    if status == 0 || status < 100 {
-        StatusBucket::Err
-    } else if status < 300 {
-        StatusBucket::Ok2xx
-    } else if status < 400 {
-        StatusBucket::Redirect3xx
-    } else if status < 500 {
-        StatusBucket::Client4xx
-    } else {
-        StatusBucket::Server5xx
+    match crate::http_meta::status_bucket(status) {
+        "2xx" => StatusBucket::Ok2xx,
+        "3xx" => StatusBucket::Redirect3xx,
+        "4xx" => StatusBucket::Client4xx,
+        "5xx" => StatusBucket::Server5xx,
+        _ => StatusBucket::Err,
     }
 }
 

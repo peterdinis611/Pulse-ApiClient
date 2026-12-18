@@ -9,7 +9,9 @@ use crate::util::{
 use pulse_core::compare_bench;
 use pulse_core::export_collection;
 use pulse_core::filter_sse_events;
+use pulse_core::describe_grpc_target;
 use pulse_core::har_to_pulse;
+use pulse_core::{format_history_analytics_markdown, summarize_history};
 use pulse_core::import_collection;
 use pulse_core::is_mutating_method;
 use pulse_core::openapi_convert;
@@ -96,6 +98,8 @@ pub(crate) async fn dispatch_parity(
         "pulse_export_openapi" => tool_export_openapi(arguments),
         "pulse_workspace_import_openapi" => tool_workspace_import_openapi(arguments),
         "pulse_junit" => tool_junit(arguments),
+        "pulse_history_analytics" => tool_history_analytics(arguments),
+        "pulse_grpc" => tool_grpc(arguments),
         "pulse_last_run" => tool_last_run(arguments),
         "pulse_validate_run" => tool_validate_run(arguments),
         "pulse_filter_sse" => tool_filter_sse(arguments),
@@ -573,6 +577,74 @@ fn tool_last_run(arguments: &Value) -> Value {
         json_text(&result, false)
     } else {
         json_text(&summarize_run_value(&result), false)
+    }
+}
+
+fn tool_history_analytics(arguments: &Value) -> Value {
+    let entries = match arguments.get("entries").or_else(|| arguments.get("history")) {
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::String(raw)) => match serde_json::from_str::<Value>(raw) {
+            Ok(Value::Array(items)) => items,
+            Ok(Value::Object(map)) => map
+                .get("history")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default(),
+            Ok(_) | Err(_) => return text("entries must be a history JSON array", true),
+        },
+        Some(_) => return text("entries must be a history JSON array", true),
+        None => return text("entries is required", true),
+    };
+    let top_n = arguments
+        .get("topN")
+        .or_else(|| arguments.get("top"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(3) as usize;
+    let summary = summarize_history(&entries, top_n);
+    if arguments.get("markdown") == Some(&Value::Bool(true)) {
+        text(format_history_analytics_markdown(&summary), false)
+    } else {
+        match serde_json::to_value(&summary) {
+            Ok(value) => json_text(&value, false),
+            Err(error) => text(error.to_string(), true),
+        }
+    }
+}
+
+fn tool_grpc(arguments: &Value) -> Value {
+    let action = arg_str(arguments, "action");
+    let action = if action.is_empty() {
+        "describe".to_string()
+    } else {
+        action
+    };
+    match action.as_str() {
+        "describe" => {
+            let url = arg_str(arguments, "url");
+            if url.is_empty() {
+                return text("url is required", true);
+            }
+            json_text(&describe_grpc_target(&url), false)
+        }
+        "status" => {
+            let code = arguments
+                .get("code")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0) as i32;
+            json_text(
+                &json!({
+                    "code": code,
+                    "name": pulse_core::grpc_status_name(code),
+                    "ok": pulse_core::is_grpc_ok(code),
+                }),
+                false,
+            )
+        }
+        "trailers" => {
+            let raw = arg_str(arguments, "raw");
+            json_text(&pulse_core::parse_grpc_trailers(&raw), false)
+        }
+        other => text(format!("Unknown grpc action: {other}"), true),
     }
 }
 

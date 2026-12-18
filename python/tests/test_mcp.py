@@ -51,6 +51,8 @@ class McpProtocolTests(unittest.TestCase):
         self.assertIn("pulse_graphql_ws", names)
         self.assertIn("pulse_workspace_init", names)
         self.assertIn("pulse_junit", names)
+        self.assertIn("pulse_history_analytics", names)
+        self.assertIn("pulse_grpc", names)
         self.assertIn("pulse_mock_start", names)
         self.assertIn("pulse_mock_stop", names)
         self.assertIn("pulse_agent", names)

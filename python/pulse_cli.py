@@ -158,6 +158,73 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_history(args: argparse.Namespace) -> int:
+    from pulse.history_analytics import format_markdown, summarize_history
+
+    raw = json.loads(_require_file(args.input, "history").read_text())
+    if isinstance(raw, dict) and isinstance(raw.get("history"), list):
+        entries = raw["history"]
+    elif isinstance(raw, list):
+        entries = raw
+    else:
+        raise SystemExit("Expected a history array or { \"history\": [...] } JSON")
+    top_n = int(getattr(args, "top", 3) or 3)
+    if getattr(args, "markdown", False):
+        print(format_markdown(entries, top_n))
+    else:
+        print(json.dumps(summarize_history(entries, top_n), indent=2))
+    return 0
+
+
+def cmd_grpc(args: argparse.Namespace) -> int:
+    from pulse import grpc_util
+
+    action = getattr(args, "grpc_action", "describe")
+    if action == "describe":
+        print(json.dumps(grpc_util.describe(args.url), indent=2))
+        return 0
+    if action == "status":
+        code = int(args.code)
+        print(json.dumps({"code": code, "name": grpc_util.status_name(code), "ok": code == 0}, indent=2))
+        return 0
+    if action == "trailers":
+        raw = Path(args.input).read_text() if args.input else sys.stdin.read()
+        print(json.dumps(grpc_util.parse_trailers(raw), indent=2))
+        return 0
+    if action == "encode-frame":
+        import base64
+
+        message = Path(args.input).read_bytes() if args.input else sys.stdin.buffer.read()
+        frame = grpc_util.encode_frame(message, compressed=bool(args.compressed))
+        if args.raw:
+            sys.stdout.buffer.write(frame)
+        else:
+            print(base64.b64encode(frame).decode("ascii"))
+        return 0
+    if action == "decode-frame":
+        import base64
+
+        raw = Path(args.input).read_bytes() if args.input else sys.stdin.buffer.read()
+        if not args.raw:
+            raw = base64.b64decode(raw.strip())
+        frames = grpc_util.decode_frames(raw)
+        print(
+            json.dumps(
+                [
+                    {
+                        "compressed": item["compressed"],
+                        "length": item["length"],
+                        "messageBase64": base64.b64encode(item["message"]).decode("ascii"),
+                    }
+                    for item in frames
+                ],
+                indent=2,
+            )
+        )
+        return 0
+    raise SystemExit(f"Unknown grpc action: {action}")
+
+
 def cmd_schema(args: argparse.Namespace) -> int:
     instance = json.loads(_require_file(args.body, "schema").read_text())
     schema = json.loads(_require_file(args.schema, "schema").read_text())
@@ -200,12 +267,21 @@ def _detect_collection_format(raw: str, hint: str | None) -> str:
 
 
 def cmd_import(args: argparse.Namespace) -> int:
+    path = _require_file(args.input, "import")
+    raw = path.read_text()
+    try:
+        native = load_native()
+        if hasattr(native, "import_collection_json"):
+            payload = json.loads(native.import_collection_json(raw, args.format or "auto"))
+            write_json(Path(args.out), payload) if args.out else print(json.dumps(payload, indent=2))
+            return 0
+    except SystemExit:
+        pass
+
     from pulse.bruno import import_bruno
     from pulse.insomnia import import_insomnia
     from pulse.postman import import_postman
 
-    path = _require_file(args.input, "import")
-    raw = path.read_text()
     fmt = _detect_collection_format(raw, args.format)
     if fmt == "postman":
         payload = import_postman(raw)
@@ -220,6 +296,19 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
+    dump = json.loads(_require_file(args.input, "export").read_text())
+    try:
+        native = load_native()
+        if hasattr(native, "export_collection_json"):
+            text = native.export_collection_json(json.dumps(dump), args.format)
+            if args.out:
+                Path(args.out).write_text(text)
+            else:
+                print(text)
+            return 0
+    except SystemExit:
+        pass
+
     from pulse.bruno import export_bruno
     from pulse.insomnia import export_insomnia
     from pulse.postman import export_postman
@@ -1082,9 +1171,9 @@ def cmd_help(_args: argparse.Namespace) -> int:
         "Core:        interpolate · test · pre-request · run · bench · send · graphql · agent",
         "Memory/RAG:  agent-memory list|get|search|set|forget · agent-rag search|related|reindex",
         "Git:         git status|add|commit|diff",
-        "Streams:     sse · graphql-ws",
+        "Streams:     sse · graphql-ws · grpc describe|status|trailers|encode-frame|decode-frame",
         "Convert:     import|export (postman/bruno/insomnia) · openapi · har · curl · format-curl · snippet · diff · schema",
-        "CI:          junit · report · validate-run · last-run · contract · env",
+        "CI:          junit · report · history · validate-run · last-run · contract · env",
         "Workspace:   workspace status|init|migrate|list|search|envs|history|pending|read|write|delete|send|import-openapi|export-openapi",
         "Local mock:  mock start|stop",
         "Meta:        version · doctor · help",
@@ -1098,7 +1187,7 @@ def cmd_help(_args: argparse.Namespace) -> int:
 
 
 def cmd_version(_args: argparse.Namespace) -> int:
-    print("pulse-cli 2.5.0")
+    print("pulse-cli 2.6.0")
     print(f"python {sys.version.split()[0]}")
     try:
         native = load_native()
@@ -1124,6 +1213,12 @@ def cmd_version(_args: argparse.Namespace) -> int:
                 "format_curl_json",
                 "agent_memory_list_json",
                 "agent_rag_search_json",
+                "summarize_history_json",
+                "describe_grpc_json",
+                "har_to_pulse_json",
+                "to_junit_xml",
+                "summarize_run_json",
+                "import_collection_json",
             )
             if hasattr(native, name)
         )
@@ -1202,6 +1297,36 @@ def main(argv: list[str] | None = None) -> int:
     report = sub.add_parser("report", help="Timing / failure summary from a collection run result JSON")
     report.add_argument("input")
     report.set_defaults(func=cmd_report)
+
+    history = sub.add_parser(
+        "history",
+        help="Latency / fail-rate analytics over a history JSON array (pulse-core)",
+    )
+    history.add_argument("input", help="History array JSON, or { history: [...] }")
+    history.add_argument("--top", type=int, default=3, help="Top N endpoints (default 3)")
+    history.add_argument("--markdown", action="store_true", help="Print a markdown summary")
+    history.set_defaults(func=cmd_history)
+
+    grpc = sub.add_parser("grpc", help="Experimental gRPC helpers (URL / trailers / framing)")
+    grpc_sub = grpc.add_subparsers(dest="grpc_action", required=True)
+    grpc_describe = grpc_sub.add_parser("describe", help="Parse grpc:// host/service/method")
+    grpc_describe.add_argument("url")
+    grpc_describe.set_defaults(func=cmd_grpc, grpc_action="describe")
+    grpc_status = grpc_sub.add_parser("status", help="Map a grpc-status code to a name")
+    grpc_status.add_argument("code", type=int)
+    grpc_status.set_defaults(func=cmd_grpc, grpc_action="status")
+    grpc_trailers = grpc_sub.add_parser("trailers", help="Parse grpc-status / grpc-message trailers")
+    grpc_trailers.add_argument("input", nargs="?", help="Trailer text file (default: stdin)")
+    grpc_trailers.set_defaults(func=cmd_grpc, grpc_action="trailers")
+    grpc_encode = grpc_sub.add_parser("encode-frame", help="Length-prefix a message (gRPC frame)")
+    grpc_encode.add_argument("input", nargs="?", help="Message bytes file (default: stdin)")
+    grpc_encode.add_argument("--compressed", action="store_true")
+    grpc_encode.add_argument("--raw", action="store_true", help="Write raw bytes instead of base64")
+    grpc_encode.set_defaults(func=cmd_grpc, grpc_action="encode-frame")
+    grpc_decode = grpc_sub.add_parser("decode-frame", help="Decode length-prefixed gRPC frame(s)")
+    grpc_decode.add_argument("input", nargs="?", help="Frame bytes/base64 file (default: stdin)")
+    grpc_decode.add_argument("--raw", action="store_true", help="Input is raw bytes, not base64")
+    grpc_decode.set_defaults(func=cmd_grpc, grpc_action="decode-frame")
 
     schema = sub.add_parser("schema", help="Validate a JSON body against a (subset) JSON Schema")
     schema.add_argument("body")

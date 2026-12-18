@@ -3628,6 +3628,7 @@ dependencies = [
 name = "pulse-native"
 version = "2.6.0"
 dependencies = [
+ "base64 0.22.1",
  "pulse-core",
  "pyo3",
  "serde_json",
