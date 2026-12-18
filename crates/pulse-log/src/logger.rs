@@ -140,7 +140,8 @@ mod tests {
 
     #[test]
     fn filters_and_buffers() {
-        init(Some(Level::Warn));
+        // Silence stderr for CI output; memory ring still captures all levels.
+        init(None);
         clear_recent();
         log_message(Level::Info, "test", "buffered-only");
         log_with_fields(
@@ -149,7 +150,6 @@ mod tests {
             "visible",
             Map::from_iter([("code".into(), json!(500))]),
         );
-        // Memory keeps everything; stderr sink is filtered by level.
         let records = recent(None);
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].message, "buffered-only");

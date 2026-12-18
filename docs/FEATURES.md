@@ -142,7 +142,7 @@ Inspect status, timing, size, headers, and body after Send.
 Stream protocols on the request bar: WebSocket frames or text/event-stream.
 
 - Protocol picker: HTTP, WS, SSE, or gRPC (experimental) — or paste a `ws://` / `wss://` URL for WebSocket
-- gRPC (experimental): `grpc://host:port/pkg.Service/Method` target fields, TLS hint, status/trailer helpers, and length-prefixed framing — protobuf reflection and live calls are coming later
+- gRPC (experimental): `grpc://host:port/pkg.Service/Method` target fields only — protobuf reflection and calls are coming later
 - SSE uses `http://` / `https://` with `Accept: text/event-stream` (AI streams, logs, ticks)
 - Connect / Disconnect replace Send while the stream is active
 - Headers, query, path params, and inherited auth apply on connect
@@ -493,7 +493,7 @@ Cursor (and other MCP clients) call the Pulse engine over stdio via one Python s
 - Python fallback: `bun run pulse:mcp:python` (`python/pulse_mcp.py`) while migrating scripts/CI
 - Set `PULSE_WORKSPACE` to the same Git folder the desktop attached
 - Resources: `pulse://examples/pets.json`, `pulse://last-run`, `pulse://openapi/{file}`, `pulse://out/{file}`, `pulse://workspace/requests|environments|history|pending`, `pulse://workspace/request/{id}`
-- Tools: pulse_workspace_*, pulse_send, pulse_run_collection, pulse_bench, pulse_write_collection, pulse_pre_request, pulse_interpolate, pulse_run_tests, pulse_openapi, pulse_har, pulse_schema, pulse_diff, pulse_export_openapi, pulse_graphql, pulse_curl, pulse_agent (local intents, no LLM), pulse_snippet (curl/fetch/httpie/python/axios/okhttp/reqwest/swift), pulse_mock_start/stop, pulse_last_run, pulse_validate_run, pulse_contract, pulse_junit, pulse_history_analytics, pulse_grpc, pulse_logs, pulse_help
+- Tools: pulse_workspace_*, pulse_send, pulse_run_collection, pulse_bench, pulse_write_collection, pulse_pre_request, pulse_interpolate, pulse_run_tests, pulse_openapi, pulse_har, pulse_schema, pulse_diff, pulse_export_openapi, pulse_graphql, pulse_curl, pulse_agent (local intents, no LLM), pulse_snippet (curl/fetch/httpie/python/axios/okhttp/reqwest/swift), pulse_mock_start/stop, pulse_last_run, pulse_validate_run, pulse_contract, pulse_junit, pulse_help
 - Prompts: run_and_explain, openapi_to_pulse, compare_responses, graphql_introspect, curl_import, export_openapi, explain_last_run, validate_schema, send_saved_request, workspace_status, contract_check, import_openapi_workspace
 - Long collection runs and bench emit MCP progress (request name, status, ms) after each step
 - OpenAPI/HAR write to `python/examples/.out/` and return a POSIX path — not a huge JSON blob
@@ -513,18 +513,12 @@ Cursor (and other MCP clients) call the Pulse engine over stdio via one Python s
 
 Shared engine under crates/ — pulse-core modules, pulse-native (PyO3), pulse-mcp, and pulse-contract. Desktop src-tauri consumes the same core.
 
-- Layout — `crates/pulse-core` (library), `crates/pulse-log` (structured logging), `crates/pulse-native` (PyO3 abi3-py310), `crates/pulse-mcp` (optional Rust stdio MCP), `pulse-contract` binary in pulse-core; desktop `src-tauri` depends on pulse-core for IPC
+- Layout — `crates/pulse-core` (library), `crates/pulse-native` (PyO3 abi3-py310), `crates/pulse-mcp` (optional Rust stdio MCP), `pulse-contract` binary in pulse-core; desktop `src-tauri` depends on pulse-core for IPC
 - Versions — keep `crates/*/Cargo.toml`, `src-tauri/Cargo.toml`, and root `package.json` in lockstep (currently 2.6.0)
-- `pulse-log` — levels, pretty/JSON sinks, in-memory ring buffer; env `PULSE_LOG` / `RUST_LOG`; macros `info!` / `warn!` / …; MCP `pulse_logs` + `pulse://logs`
 - `pulse-core` · `workspace_fs` — load/save Git YAML workspace, pending mutations, agent history append/read, dotenv secrets strip, migrate legacy `*.pulse.json`
 - `pulse-core` · `vars` / `secrets` / `prepare` — variable substitute, secret placeholders, interpolate → `HttpRequestPayload`
 - `pulse-core` · `script_engine` / `test_runner` / `collection_run` — boa_engine pre-request + tests, collection runner with progress callbacks
 - `pulse-core` · `types` / `inherit` / `path_params` — shared DTOs, folder/collection auth+var inheritance, path-param expand
-- `pulse-core` · `history_analytics` — latency / fail-rate / status mix / slowest+failing endpoints over history JSON (Overview + CLI/MCP)
-- `pulse-core` · `http_meta` — status buckets, content-type sniffing, Retry-After / rate-limit header parse, safe-method checks
-- `pulse-core` · `grpc` — URL parse/build, status names, trailer parse, length-prefixed frame encode/decode (no live RPC yet); split as `grpc/{target,frame,describe}`
-- `pulse-core` · `collections_transfer` — Postman/Bruno/Insomnia import+export; split as `collections_transfer/{common,postman,bruno,insomnia}`
-- `pulse-native` — PyO3 bindings split across `http`, `workspace`, `graphql`, `sse`, `agent`, `mock`, `transfer`, `contract_diff`, `http_meta`
 - `pulse-core` · `curl` / `snippets` / `simple_http` — parse/format cURL, code snippets (curl/fetch/httpie/python/axios/okhttp/reqwest/swift), one-shot HTTP send
 - `pulse-core` · `openapi_ops` — convert OpenAPI → Pulse dump, list operations, export spec
 - `pulse-core` · `json_diff` / `json_path` / `json_schema` / `json_assertions` — unified line diff, path read, schema validate, assertion helpers for scripts

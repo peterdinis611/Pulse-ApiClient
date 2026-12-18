@@ -1460,6 +1460,26 @@ def tool_grpc(arguments: dict) -> dict:
     return _text(f"Unknown grpc action: {action}", error=True)
 
 
+def tool_logs(arguments: dict) -> dict:
+    from pulse import log as pulse_log
+
+    if arguments.get("clear"):
+        pulse_log.clear()
+        return _text("cleared")
+    if level := arguments.get("level"):
+        try:
+            pulse_log.set_level(str(level))
+        except SystemExit as error:
+            return _text(str(error), error=True)
+    limit = arguments.get("limit")
+    return _json(
+        {
+            "level": pulse_log.current_level(),
+            "entries": pulse_log.recent(int(limit) if limit is not None else 100),
+        }
+    )
+
+
 def tool_mock_start(arguments: dict) -> dict:
     native = _native()
     if not hasattr(native, "mock_start_json"):
@@ -1544,6 +1564,7 @@ TOOLS: dict[str, Callable[[dict], dict]] = {
     "pulse_junit": tool_junit,
     "pulse_history_analytics": tool_history_analytics,
     "pulse_grpc": tool_grpc,
+    "pulse_logs": tool_logs,
     "pulse_mock_start": tool_mock_start,
     "pulse_mock_stop": tool_mock_stop,
     "pulse_agent": tool_agent,
@@ -2099,6 +2120,18 @@ TOOL_DEFS = [
                 "url": {"type": "string"},
                 "code": {"type": "integer"},
                 "raw": {"type": "string", "description": "Trailer text for action=trailers"},
+            },
+        },
+    },
+    {
+        "name": "pulse_logs",
+        "description": "Read or clear the pulse-log ring buffer; optionally set level.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer"},
+                "level": {"type": "string"},
+                "clear": {"type": "boolean"},
             },
         },
     },

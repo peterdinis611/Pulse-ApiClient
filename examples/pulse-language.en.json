@@ -404,6 +404,11 @@
     "history.analytics.slowest": "Slowest endpoints",
     "history.analytics.failing": "Most failing",
     "history.analytics.calls": "{count} calls",
+    "history.analytics.failuresOf": "{failed}/{total} failed",
+    "history.analytics.statusMix": "Status mix",
+    "history.analytics.failed": "failed",
+    "history.analytics.sparkHint": "Click a bar to open that request",
+    "history.analytics.slowDetail": "avg {avg} · {count} calls",
     "snippets.workspace.title": "Workspace snippets",
     "snippets.workspace.empty": "No snippets yet. Add *.pre.js or *.test.js files under snippets/ in the Git workspace.",
     "snippets.workspace.noWorkspace": "Attach a Git workspace in Settings to share snippets.",
@@ -418,3 +423,4 @@
     "snippets.workspace.origin.shared": "shared"
   }
 }
+
