@@ -9,6 +9,7 @@ pub mod curl;
 pub mod git_cmd;
 pub mod graphql;
 pub mod graphql_ws;
+pub mod grpc;
 pub mod har;
 pub mod inherit;
 pub mod json_assertions;
@@ -55,6 +56,7 @@ pub use collections_transfer::{
     detect_format as detect_collection_format, export_collection, import_collection,
 };
 pub use curl::{curl_to_payload, payload_to_curl};
+pub use grpc::{build_grpc_url, grpc_target, parse_grpc_target, GrpcTarget};
 pub use har::{har_to_pulse, history_to_har, pulse_to_har};
 pub use junit::to_junit;
 pub use report::{summarize_run, summarize_run_value};
@@ -74,7 +76,10 @@ pub use test_runner::{
     read_json_path, run_http_tests, run_pre_request_script, run_pre_request_script_with_env, EnvMutation,
     PreRequestResult, TestCaseResult, TestRunResult,
 };
-pub use contract::{breaking_diff, check_workspace, compare_to_schema, ContractReport};
+pub use contract::{
+    breaking_diff, check_response as check_response_contract, check_workspace, compare_to_schema,
+    ContractReport, ResponseContractReport,
+};
 pub use json_diff::{
     compare as diff_compare, compare_raw as diff_compare_raw, compare_raw_report as diff_compare_raw_report,
     compare_report as diff_compare_report, path_changes as diff_path_changes, pretty_any,

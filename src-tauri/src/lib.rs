@@ -44,7 +44,8 @@ use git_workspace::{
     git_workspace_add, git_workspace_agent_history, git_workspace_append_agent_history,
     git_workspace_commit, git_workspace_diff_stat, git_workspace_load, git_workspace_migrate,
     git_workspace_open, git_workspace_pending, git_workspace_read_file, git_workspace_save,
-    git_workspace_save_request, git_workspace_status, git_workspace_unwatch, git_workspace_watch,
+    git_workspace_save_request, git_workspace_snippet_save, git_workspace_snippets_list,
+    git_workspace_status, git_workspace_unwatch, git_workspace_watch,
     GitWatchState,
 };
 use mock_server::{mock_server_start, mock_server_stop, MockServerState};
@@ -403,6 +404,47 @@ async fn start_oauth_device_flow(
     request: oauth::OAuthDeviceStartRequest,
 ) -> Result<oauth::OAuthDeviceCodeStart, String> {
     oauth::start_oauth_device_flow(request).await
+}
+
+#[tauri::command]
+fn contract_check_response(
+    body: String,
+    schema: Option<String>,
+    baseline: Option<String>,
+) -> Result<pulse_core::ResponseContractReport, String> {
+    pulse_core::check_response_contract(&body, schema.as_deref(), baseline.as_deref())
+}
+
+#[tauri::command]
+fn har_import(raw: String) -> Result<serde_json::Value, String> {
+    let har: serde_json::Value =
+        serde_json::from_str(raw.trim()).map_err(|e| format!("Invalid HAR JSON: {e}"))?;
+    let has_entries = har
+        .pointer("/log/entries")
+        .or_else(|| har.get("entries"))
+        .and_then(|value| value.as_array())
+        .is_some();
+    if !has_entries {
+        return Err("Not a HAR file (missing log.entries)".into());
+    }
+    let dump = pulse_core::har_to_pulse(&har);
+    let imported = dump
+        .get("collections")
+        .and_then(|value| value.as_array())
+        .map(|items| items.len())
+        .unwrap_or(0);
+    if imported == 0 {
+        return Err("HAR has no http(s) requests to import".into());
+    }
+    Ok(dump)
+}
+
+#[tauri::command]
+fn collection_run_junit(
+    result: serde_json::Value,
+    suite_name: Option<String>,
+) -> Result<String, String> {
+    Ok(pulse_core::to_junit(&result, suite_name.as_deref()))
 }
 
 #[tauri::command]
@@ -772,6 +814,11 @@ pub fn run() {
             exchange_oauth_token,
             start_oauth_device_flow,
             contract_check_workspace,
+            contract_check_response,
+            har_import,
+            collection_run_junit,
+            git_workspace_snippets_list,
+            git_workspace_snippet_save,
             db_load_workspace,
             db_save_workspace,
             db_append_history,

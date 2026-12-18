@@ -319,6 +319,8 @@ pub(crate) fn collection_run_from_workspace(args: &Value) -> Result<CollectionRu
         data_rows: Vec::new(),
         data_file_name: None,
         folder_path,
+        concurrency: None,
+        max_retries: None,
     })
 }
 

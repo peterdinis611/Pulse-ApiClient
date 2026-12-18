@@ -16,6 +16,37 @@ export function isSseProtocol(protocol: RequestProtocol): boolean {
   return protocol === "sse";
 }
 
+/** Experimental: UI foundation only; no protobuf reflection or invocation yet. */
+export function isGrpcProtocol(protocol: RequestProtocol): boolean {
+  return protocol === "grpc";
+}
+
+export type GrpcTarget = { host: string; service: string; method: string };
+
+/** Mirrors `pulse_core::grpc::parse_grpc_target` (`grpc://host:port/pkg.Service/Method`). */
+export function parseGrpcTarget(url: string): GrpcTarget {
+  const trimmed = url.trim();
+  const schemeAt = trimmed.indexOf("://");
+  const withoutScheme = schemeAt >= 0 ? trimmed.slice(schemeAt + 3) : trimmed;
+  const withoutQuery = withoutScheme.split(/[?#]/)[0] ?? "";
+  const slash = withoutQuery.indexOf("/");
+  const host = slash >= 0 ? withoutQuery.slice(0, slash) : withoutQuery;
+  const path = slash >= 0 ? withoutQuery.slice(slash + 1) : "";
+  const [service = "", method = ""] = path.split("/").filter(Boolean);
+  return { host, service, method };
+}
+
+export function buildGrpcUrl(host: string, service: string, method: string): string {
+  let url = `grpc://${host.trim()}`;
+  const svc = service.trim();
+  const mtd = method.trim();
+  if (svc) {
+    url += `/${svc}`;
+    if (mtd) url += `/${mtd}`;
+  }
+  return url;
+}
+
 export function isStreamProtocol(protocol: RequestProtocol): boolean {
   return protocol === "websocket" || protocol === "sse";
 }

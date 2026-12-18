@@ -25,6 +25,12 @@ pub struct CollectionRunInput {
     pub data_rows: Vec<HashMap<String, String>>,
     pub data_file_name: Option<String>,
     pub folder_path: Option<String>,
+    /// Batch path only: max in-flight requests per batch chunk. `None` / `0` = one batch for all requests.
+    #[serde(default)]
+    pub concurrency: Option<u32>,
+    /// Sequential path only: extra attempts after a send `Err` (default 0).
+    #[serde(default)]
+    pub max_retries: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +150,30 @@ fn tally(result: &mut CollectionRunResult, step: &CollectionRunStep) {
     }
 }
 
+/// Send once, then retry up to `max_retries` more times while the send returns `Err`.
+async fn send_with_retry<S, F>(
+    send: &mut S,
+    payload: &HttpRequestPayload,
+    max_retries: u32,
+) -> Result<HttpResponsePayload, String>
+where
+    S: FnMut(HttpRequestPayload) -> F,
+    F: Future<Output = Result<HttpResponsePayload, String>>,
+{
+    let mut attempt = 0u32;
+    loop {
+        match send(payload.clone()).await {
+            Ok(response) => return Ok(response),
+            Err(error) => {
+                if attempt >= max_retries {
+                    return Err(error);
+                }
+                attempt += 1;
+            }
+        }
+    }
+}
+
 pub async fn run_collection<S, F, B, BF>(
     input: CollectionRunInput,
     send: S,
@@ -205,7 +235,22 @@ where
                     to_http_payload(&prepared, Some(saved.id.clone()))
                 })
                 .collect();
-            let batch_results = batch(payloads).await;
+            let chunk_size = match input.concurrency {
+                Some(n) if n > 0 => n as usize,
+                _ => payloads.len().max(1),
+            };
+            let mut batch_results: Vec<(Option<HttpResponsePayload>, Option<String>)> =
+                Vec::with_capacity(payloads.len());
+            let mut pending = payloads;
+            while !pending.is_empty() {
+                let rest = if pending.len() > chunk_size {
+                    pending.split_off(chunk_size)
+                } else {
+                    Vec::new()
+                };
+                batch_results.extend(batch(pending).await);
+                pending = rest;
+            }
             let total = input.requests.len() as u32;
             for (index, saved) in input.requests.into_iter().enumerate() {
                 let (response, error) = batch_results.get(index).cloned().unwrap_or((None, Some("missing batch result".into())));
@@ -219,6 +264,7 @@ where
     }
 
     let total = (rows.len() * input.requests.len()) as u32;
+    let max_retries = input.max_retries.unwrap_or(0);
     let mut n = 0u32;
     let mut active_env: Vec<EnvVariable>;
     for (iteration, row) in rows.iter().enumerate() {
@@ -244,7 +290,7 @@ where
             let vars = merged_vars(&input, saved.folder.as_deref(), &active_env);
             let prepared = interpolate_request(inherited, &vars);
             let payload = to_http_payload(&prepared, Some(format!("{}-{}", saved.id, iteration)));
-            let outcome = send(payload).await;
+            let outcome = send_with_retry(&mut send, &payload, max_retries).await;
             let mut step = match outcome {
                 Ok(response) => evaluate_step(saved.clone(), Some(response), None),
                 Err(error) => evaluate_step(saved.clone(), None, Some(error)),
@@ -259,4 +305,152 @@ where
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::Ready;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    type NoBatch = fn(Vec<HttpRequestPayload>) -> Ready<Vec<(Option<HttpResponsePayload>, Option<String>)>>;
+
+    fn ok_response() -> HttpResponsePayload {
+        HttpResponsePayload {
+            status: 200,
+            status_text: "OK".into(),
+            headers: Vec::new(),
+            body: "{}".into(),
+            body_encoding: "utf8".into(),
+            elapsed_ms: 1,
+            dns_ms: None,
+            tls_ms: None,
+            ttfb_ms: None,
+            download_ms: None,
+            total_ms: None,
+            size_bytes: 2,
+            content_type: None,
+            from_cache: false,
+            cache_age_ms: None,
+            request_id: None,
+        }
+    }
+
+    fn input(request_count: usize, extra: serde_json::Value) -> CollectionRunInput {
+        let requests: Vec<serde_json::Value> = (0..request_count)
+            .map(|i| {
+                serde_json::json!({
+                    "id": format!("r{i}"),
+                    "name": format!("req {i}"),
+                    "collectionId": "c1",
+                    "request": { "url": "https://example.test/", "method": "GET" }
+                })
+            })
+            .collect();
+        let mut value = serde_json::json!({
+            "collectionId": "c1",
+            "collectionName": "Col",
+            "requests": requests,
+        });
+        value
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[tokio::test]
+    async fn sequential_retries_failed_send_until_success() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+        let result = run_collection(
+            input(1, serde_json::json!({ "maxRetries": 2 })),
+            move |_payload| {
+                let n = counter.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if n < 2 {
+                        Err("boom".to_string())
+                    } else {
+                        Ok(ok_response())
+                    }
+                }
+            },
+            None::<NoBatch>,
+        )
+        .await;
+        assert_eq!(attempts.load(Ordering::SeqCst), 3);
+        assert_eq!(result.steps.len(), 1);
+        assert!(result.steps[0].error.is_none());
+        assert!(result.steps[0].response.is_some());
+    }
+
+    #[tokio::test]
+    async fn sequential_does_not_retry_by_default() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+        let result = run_collection(
+            input(1, serde_json::json!({})),
+            move |_payload| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                async { Err::<HttpResponsePayload, _>("boom".to_string()) }
+            },
+            None::<NoBatch>,
+        )
+        .await;
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+        assert_eq!(result.steps[0].error.as_deref(), Some("boom"));
+    }
+
+    #[tokio::test]
+    async fn sequential_gives_up_after_max_retries() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+        let result = run_collection(
+            input(1, serde_json::json!({ "maxRetries": 1 })),
+            move |_payload| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                async { Err::<HttpResponsePayload, _>("boom".to_string()) }
+            },
+            None::<NoBatch>,
+        )
+        .await;
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        assert_eq!(result.steps[0].error.as_deref(), Some("boom"));
+    }
+
+    #[tokio::test]
+    async fn batch_path_chunks_by_concurrency() {
+        let sizes = Arc::new(Mutex::new(Vec::<usize>::new()));
+        let recorded = sizes.clone();
+        let result = run_collection(
+            input(5, serde_json::json!({ "concurrency": 2 })),
+            |_payload| async { Ok(ok_response()) },
+            Some(move |payloads: Vec<HttpRequestPayload>| {
+                recorded.lock().unwrap().push(payloads.len());
+                async move { payloads.iter().map(|_| (Some(ok_response()), None)).collect() }
+            }),
+        )
+        .await;
+        assert_eq!(*sizes.lock().unwrap(), vec![2, 2, 1]);
+        assert_eq!(result.steps.len(), 5);
+        assert!(result.steps.iter().all(|step| step.response.is_some()));
+    }
+
+    #[tokio::test]
+    async fn batch_path_single_chunk_when_unbounded() {
+        let sizes = Arc::new(Mutex::new(Vec::<usize>::new()));
+        let recorded = sizes.clone();
+        let result = run_collection(
+            input(3, serde_json::json!({})),
+            |_payload| async { Ok(ok_response()) },
+            Some(move |payloads: Vec<HttpRequestPayload>| {
+                recorded.lock().unwrap().push(payloads.len());
+                async move { payloads.iter().map(|_| (Some(ok_response()), None)).collect() }
+            }),
+        )
+        .await;
+        assert_eq!(*sizes.lock().unwrap(), vec![3]);
+        assert_eq!(result.steps.len(), 3);
+    }
 }

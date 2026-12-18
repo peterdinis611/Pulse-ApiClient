@@ -1,4 +1,5 @@
 import { isBrunoCollection } from "./bruno-import";
+import { countHarRequests, isHarArchive } from "./har-import";
 import { isInsomniaExport } from "./insomnia-import";
 import { isOpenApiSpec } from "./openapi-import";
 import { isPostmanCollection } from "./postman-import";
@@ -11,6 +12,7 @@ export type CollectionImportFormat =
   | "bruno"
   | "pulse"
   | "pulse-workspace"
+  | "har"
   | "request-list"
   | "unknown";
 
@@ -28,6 +30,7 @@ const FORMAT_LABELS: Record<CollectionImportFormat, string> = {
   bruno: "Bruno",
   pulse: "Pulse collection",
   "pulse-workspace": "Pulse workspace",
+  har: "HAR archive",
   "request-list": "Request list",
   unknown: "Unknown",
 };
@@ -64,6 +67,15 @@ export function inspectCollectionImport(raw: string): CollectionImportInspection
   const trimmed = raw.trim();
   if (!trimmed) {
     return { format: "unknown", label: FORMAT_LABELS.unknown, collectionCount: 0, requestCount: 0 };
+  }
+
+  if (isHarArchive(trimmed)) {
+    return {
+      format: "har",
+      label: FORMAT_LABELS.har,
+      collectionCount: 1,
+      requestCount: countHarRequests(trimmed),
+    };
   }
 
   if (isOpenApiSpec(trimmed)) {

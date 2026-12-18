@@ -275,6 +275,25 @@ pub fn git_workspace_read_file(root: String, relative: String) -> Result<String,
 }
 
 #[tauri::command]
+pub fn git_workspace_snippets_list(
+    root: String,
+) -> Result<Vec<pulse_core::workspace_fs::WorkspaceSnippet>, String> {
+    validate_root(&root)?;
+    pulse_core::workspace_fs::list_snippets(&root)
+}
+
+#[tauri::command]
+pub fn git_workspace_snippet_save(
+    root: String,
+    name: String,
+    scope: String,
+    content: String,
+) -> Result<pulse_core::workspace_fs::WorkspaceSnippet, String> {
+    validate_root(&root)?;
+    pulse_core::workspace_fs::save_snippet(&root, &name, &scope, &content)
+}
+
+#[tauri::command]
 pub fn git_workspace_pending(root: String) -> Result<Vec<String>, String> {
     pulse_core::workspace_fs::list_pending(&root)
 }

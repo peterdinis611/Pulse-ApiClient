@@ -543,8 +543,212 @@ pub fn import_insomnia(raw: &str) -> Result<Value, String> {
     }))
 }
 
-/// Export first collection group as Postman v2.1 JSON text.
-pub fn export_postman(payload: &Value) -> Result<String, String> {
+fn str_field(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn export_kv_rows(rows: Option<&Value>) -> Vec<Value> {
+    rows.and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let key = item
+                .get("key")
+                .or_else(|| item.get("name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let value = item.get("value").and_then(|v| v.as_str()).unwrap_or("");
+            if key.trim().is_empty() && value.trim().is_empty() {
+                return None;
+            }
+            let mut row = json!({ "key": key, "value": value });
+            if item.get("enabled") == Some(&Value::Bool(false)) {
+                row["disabled"] = json!(true);
+            }
+            Some(row)
+        })
+        .collect()
+}
+
+fn export_auth(auth: Option<&Value>) -> Option<Value> {
+    let auth = auth?;
+    let auth_type = auth.get("authType").and_then(|v| v.as_str()).unwrap_or("none");
+    match auth_type {
+        "inherit" => Some(json!({ "type": "inherit" })),
+        "bearer" => Some(json!({
+            "type": "bearer",
+            "bearer": [{ "key": "token", "value": str_field(auth, "bearerToken"), "type": "string" }]
+        })),
+        "basic" => Some(json!({
+            "type": "basic",
+            "basic": [
+                { "key": "username", "value": str_field(auth, "basicUsername"), "type": "string" },
+                { "key": "password", "value": str_field(auth, "basicPassword"), "type": "string" }
+            ]
+        })),
+        "apiKey" => {
+            let api_key_in = str_field(auth, "apiKeyIn");
+            Some(json!({
+                "type": "apikey",
+                "apikey": [
+                    { "key": "key", "value": str_field(auth, "apiKeyKey"), "type": "string" },
+                    { "key": "value", "value": str_field(auth, "apiKeyValue"), "type": "string" },
+                    { "key": "in", "value": if api_key_in.is_empty() { "header".into() } else { api_key_in }, "type": "string" }
+                ]
+            }))
+        }
+        "none" | "" => None,
+        _ => None,
+    }
+}
+
+fn export_events(pre: &str, tests: &str) -> Option<Value> {
+    let mut events = Vec::new();
+    if !pre.trim().is_empty() {
+        events.push(json!({
+            "listen": "prerequest",
+            "script": {
+                "type": "text/javascript",
+                "exec": pre.split('\n').collect::<Vec<_>>()
+            }
+        }));
+    }
+    if !tests.trim().is_empty() {
+        events.push(json!({
+            "listen": "test",
+            "script": {
+                "type": "text/javascript",
+                "exec": tests.split('\n').collect::<Vec<_>>()
+            }
+        }));
+    }
+    if events.is_empty() {
+        None
+    } else {
+        Some(Value::Array(events))
+    }
+}
+
+fn export_postman_body(request: &Value) -> Option<Value> {
+    let kind = request.get("bodyKind").and_then(|v| v.as_str()).unwrap_or("none");
+    match kind {
+        "none" => None,
+        "graphql" => Some(json!({
+            "mode": "graphql",
+            "graphql": {
+                "query": str_field(request, "graphqlQuery"),
+                "variables": str_field(request, "graphqlVariables")
+            }
+        })),
+        "form" => Some(json!({
+            "mode": "urlencoded",
+            "urlencoded": export_kv_rows(request.get("form"))
+        })),
+        "multipart" => {
+            let formdata: Vec<Value> = request
+                .get("multipart")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .map(|field| {
+                    let is_file = field.get("fieldType").and_then(|v| v.as_str()) == Some("file");
+                    let mut row = json!({
+                        "key": str_field(field, "key"),
+                        "value": if is_file { str_field(field, "fileName") } else { str_field(field, "value") },
+                        "type": if is_file { "file" } else { "text" }
+                    });
+                    if field.get("enabled") == Some(&Value::Bool(false)) {
+                        row["disabled"] = json!(true);
+                    }
+                    row
+                })
+                .collect();
+            Some(json!({ "mode": "formdata", "formdata": formdata }))
+        }
+        "json" => Some(json!({
+            "mode": "raw",
+            "raw": str_field(request, "body"),
+            "options": { "raw": { "language": "json" } }
+        })),
+        _ => Some(json!({ "mode": "raw", "raw": str_field(request, "body") })),
+    }
+}
+
+fn export_postman_request(saved: &Value) -> Value {
+    let request = saved.get("request").cloned().unwrap_or(Value::Null);
+    let query = export_kv_rows(request.get("query"));
+    let path_params = export_kv_rows(request.get("pathParams"));
+    let url_raw = str_field(&request, "url");
+    let url = if query.is_empty() && path_params.is_empty() {
+        json!(url_raw)
+    } else {
+        let mut url = json!({ "raw": url_raw });
+        if !query.is_empty() {
+            url["query"] = json!(query);
+        }
+        if !path_params.is_empty() {
+            url["variable"] = json!(path_params);
+        }
+        url
+    };
+    let method = if request.get("bodyKind").and_then(|v| v.as_str()) == Some("graphql") {
+        "POST".to_string()
+    } else {
+        str_field(&request, "method")
+    };
+    let mut postman_request = json!({
+        "method": if method.is_empty() { "GET".into() } else { method },
+        "header": export_kv_rows(request.get("headers")),
+        "url": url
+    });
+    if let Some(body) = export_postman_body(&request) {
+        postman_request["body"] = body;
+    }
+    if let Some(auth) = export_auth(request.get("auth")) {
+        postman_request["auth"] = auth;
+    }
+    let mut item = json!({
+        "name": saved.get("name").cloned().unwrap_or_else(|| json!(str_field(&request, "name"))),
+        "request": postman_request
+    });
+    if let Some(events) = export_events(
+        &str_field(&request, "preRequestScript"),
+        &str_field(&request, "tests"),
+    ) {
+        item["event"] = events;
+    }
+    item
+}
+
+fn group_requests_for_export<'a>(
+    requests: &'a [Value],
+    folders: &[String],
+) -> (Vec<&'a Value>, Vec<(String, Vec<&'a Value>)>) {
+    let mut root = Vec::new();
+    let mut by_folder: Vec<(String, Vec<&Value>)> = folders
+        .iter()
+        .map(|folder| (folder.clone(), Vec::new()))
+        .collect();
+    for saved in requests {
+        let folder = saved.get("folder").and_then(|v| v.as_str()).unwrap_or("");
+        if folder.is_empty() {
+            root.push(saved);
+            continue;
+        }
+        if let Some((_, bucket)) = by_folder.iter_mut().find(|(name, _)| name == folder) {
+            bucket.push(saved);
+        } else {
+            by_folder.push((folder.to_string(), vec![saved]));
+        }
+    }
+    (root, by_folder)
+}
+
+fn first_group_and_requests(payload: &Value) -> Result<(&Value, Vec<&Value>), String> {
     let groups = payload
         .get("collectionGroups")
         .and_then(|v| v.as_array())
@@ -556,117 +760,400 @@ pub fn export_postman(payload: &Value) -> Result<String, String> {
     let requests = payload
         .get("collections")
         .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let items: Vec<Value> = requests
-        .iter()
+        .into_iter()
+        .flatten()
         .filter(|item| {
             item.get("collectionId")
                 .and_then(|v| v.as_str())
                 .map(|id| id.is_empty() || id == group_id)
                 .unwrap_or(true)
         })
-        .map(|saved| {
-            let request = saved.get("request").cloned().unwrap_or(Value::Null);
-            json!({
-                "name": saved.get("name").cloned().unwrap_or(json!("Request")),
-                "request": {
-                    "method": request.get("method").cloned().unwrap_or(json!("GET")),
-                    "header": request.get("headers").cloned().unwrap_or(json!([])),
-                    "url": request.get("url").cloned().unwrap_or(json!("")),
-                    "body": {
-                        "mode": "raw",
-                        "raw": request.get("body").cloned().unwrap_or(json!(""))
-                    }
-                }
-            })
-        })
         .collect();
-    let exported = json!({
+    Ok((group, requests))
+}
+
+/// Export first collection group as Postman v2.1 JSON text.
+pub fn export_postman(payload: &Value) -> Result<String, String> {
+    let (group, requests) = first_group_and_requests(payload)?;
+    let folders: Vec<String> = group
+        .get("folders")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    let owned: Vec<Value> = requests.into_iter().cloned().collect();
+    let (root, by_folder) = group_requests_for_export(&owned, &folders);
+    let mut items: Vec<Value> = root.iter().map(|saved| export_postman_request(saved)).collect();
+    for (folder, folder_requests) in by_folder {
+        let name = folder.rsplit('/').next().unwrap_or(&folder);
+        items.push(json!({
+            "name": name,
+            "item": folder_requests.iter().map(|saved| export_postman_request(saved)).collect::<Vec<_>>()
+        }));
+    }
+    let mut exported = json!({
         "info": {
             "name": group.get("name").cloned().unwrap_or(json!("Pulse")),
             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
         },
         "item": items
     });
+    if let Some(auth) = export_auth(group.get("auth")) {
+        exported["auth"] = auth;
+    }
+    let variables = export_kv_rows(group.get("variables"));
+    if !variables.is_empty() {
+        exported["variable"] = json!(variables);
+    }
+    if let Some(events) = export_events(
+        &str_field(group, "preRequestScript"),
+        &str_field(group, "tests"),
+    ) {
+        exported["event"] = events;
+    }
     serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())
+}
+
+fn export_bruno_kv(rows: Option<&Value>) -> Vec<Value> {
+    rows.and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let key = item
+                .get("key")
+                .or_else(|| item.get("name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let value = item.get("value").and_then(|v| v.as_str()).unwrap_or("");
+            if key.trim().is_empty() && value.trim().is_empty() {
+                return None;
+            }
+            Some(json!({
+                "name": key,
+                "value": value,
+                "enabled": item.get("enabled") != Some(&Value::Bool(false))
+            }))
+        })
+        .collect()
+}
+
+fn export_bruno_auth(auth: Option<&Value>) -> Value {
+    let Some(auth) = auth else {
+        return json!({ "mode": "none" });
+    };
+    match auth.get("authType").and_then(|v| v.as_str()).unwrap_or("none") {
+        "bearer" => json!({ "mode": "bearer", "bearer": { "token": str_field(auth, "bearerToken") } }),
+        "basic" => json!({
+            "mode": "basic",
+            "basic": {
+                "username": str_field(auth, "basicUsername"),
+                "password": str_field(auth, "basicPassword")
+            }
+        }),
+        "apiKey" => json!({
+            "mode": "apikey",
+            "apikey": {
+                "key": str_field(auth, "apiKeyKey"),
+                "value": str_field(auth, "apiKeyValue"),
+                "placement": if str_field(auth, "apiKeyIn") == "query" { "query" } else { "header" }
+            }
+        }),
+        _ => json!({ "mode": "none" }),
+    }
+}
+
+fn export_bruno_body(request: &Value) -> Value {
+    match request.get("bodyKind").and_then(|v| v.as_str()).unwrap_or("none") {
+        "json" => json!({ "mode": "json", "json": str_field(request, "body") }),
+        "raw" => json!({ "mode": "text", "text": str_field(request, "body") }),
+        "form" => json!({ "mode": "formUrlEncoded", "formUrlEncoded": export_bruno_kv(request.get("form")) }),
+        "multipart" => {
+            let rows: Vec<Value> = request
+                .get("multipart")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .map(|field| {
+                    let is_file = field.get("fieldType").and_then(|v| v.as_str()) == Some("file");
+                    json!({
+                        "name": str_field(field, "key"),
+                        "value": if is_file { str_field(field, "fileName") } else { str_field(field, "value") },
+                        "enabled": field.get("enabled") != Some(&Value::Bool(false)),
+                        "type": if is_file { "file" } else { "text" }
+                    })
+                })
+                .collect();
+            json!({ "mode": "multipartForm", "multipartForm": rows })
+        }
+        "graphql" => json!({
+            "mode": "graphql",
+            "graphql": {
+                "query": str_field(request, "graphqlQuery"),
+                "variables": str_field(request, "graphqlVariables")
+            }
+        }),
+        _ => json!({ "mode": "none" }),
+    }
+}
+
+fn export_bruno_request(saved: &Value) -> Value {
+    let request = saved.get("request").cloned().unwrap_or(Value::Null);
+    let is_graphql = request.get("bodyKind").and_then(|v| v.as_str()) == Some("graphql");
+    let mut params = export_bruno_kv(request.get("query"));
+    for mut row in export_bruno_kv(request.get("pathParams")) {
+        row["type"] = json!("path");
+        params.push(row);
+    }
+    for row in params.iter_mut() {
+        if row.get("type").is_none() {
+            row["type"] = json!("query");
+        }
+    }
+    json!({
+        "type": if is_graphql { "graphql" } else { "http" },
+        "name": saved.get("name").cloned().unwrap_or_else(|| json!("Request")),
+        "request": {
+            "url": str_field(&request, "url"),
+            "method": if is_graphql { "POST".into() } else if str_field(&request, "method").is_empty() { "GET".into() } else { str_field(&request, "method") },
+            "headers": export_bruno_kv(request.get("headers")),
+            "params": params,
+            "body": export_bruno_body(&request),
+            "auth": export_bruno_auth(request.get("auth")),
+            "script": {
+                "req": str_field(&request, "preRequestScript"),
+                "res": str_field(&request, "tests")
+            }
+        }
+    })
+}
+
+fn export_insomnia_auth(auth: Option<&Value>) -> Value {
+    let Some(auth) = auth else {
+        return json!({});
+    };
+    match auth.get("authType").and_then(|v| v.as_str()).unwrap_or("none") {
+        "bearer" => json!({ "type": "bearer", "token": str_field(auth, "bearerToken") }),
+        "basic" => json!({
+            "type": "basic",
+            "username": str_field(auth, "basicUsername"),
+            "password": str_field(auth, "basicPassword")
+        }),
+        "apiKey" => json!({
+            "type": "apikey",
+            "key": str_field(auth, "apiKeyKey"),
+            "value": str_field(auth, "apiKeyValue"),
+            "addTo": if str_field(auth, "apiKeyIn") == "query" { "queryParams" } else { "header" }
+        }),
+        _ => json!({}),
+    }
+}
+
+fn export_insomnia_body(request: &Value) -> Value {
+    match request.get("bodyKind").and_then(|v| v.as_str()).unwrap_or("none") {
+        "json" => json!({ "mimeType": "application/json", "text": str_field(request, "body") }),
+        "raw" => json!({ "mimeType": "text/plain", "text": str_field(request, "body") }),
+        "form" => json!({
+            "mimeType": "application/x-www-form-urlencoded",
+            "params": export_kv_rows(request.get("form")).into_iter().map(|row| {
+                json!({ "name": row.get("key").cloned().unwrap_or(json!("")), "value": row.get("value").cloned().unwrap_or(json!("")), "disabled": row.get("disabled").cloned().unwrap_or(json!(false)) })
+            }).collect::<Vec<_>>()
+        }),
+        "multipart" => {
+            let params: Vec<Value> = request
+                .get("multipart")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .map(|field| {
+                    let is_file = field.get("fieldType").and_then(|v| v.as_str()) == Some("file");
+                    let value = if is_file {
+                        String::new()
+                    } else {
+                        str_field(field, "value")
+                    };
+                    let mut row = json!({
+                        "name": str_field(field, "key"),
+                        "value": value
+                    });
+                    if field.get("enabled") == Some(&Value::Bool(false)) {
+                        row["disabled"] = json!(true);
+                    }
+                    if is_file {
+                        row["type"] = json!("file");
+                        row["fileName"] = json!(str_field(field, "fileName"));
+                    }
+                    row
+                })
+                .collect();
+            json!({ "mimeType": "multipart/form-data", "params": params })
+        }
+        "graphql" => {
+            let vars = serde_json::from_str::<Value>(&str_field(request, "graphqlVariables"))
+                .unwrap_or_else(|_| json!({}));
+            json!({
+                "mimeType": "application/graphql",
+                "text": serde_json::to_string(&json!({
+                    "query": str_field(request, "graphqlQuery"),
+                    "variables": vars
+                })).unwrap_or_default()
+            })
+        }
+        _ => json!({}),
+    }
+}
+
+fn ensure_insomnia_folder(
+    path: &str,
+    workspace_id: &str,
+    folder_ids: &mut std::collections::HashMap<String, String>,
+    resources: &mut Vec<Value>,
+    sort_key: &mut i64,
+) -> String {
+    let path = path.trim_matches(|c| c == '/' || c == ' ');
+    if path.is_empty() {
+        return workspace_id.to_string();
+    }
+    if let Some(id) = folder_ids.get(path) {
+        return id.clone();
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    let mut parent = workspace_id.to_string();
+    let mut built = String::new();
+    for part in parts {
+        if !built.is_empty() {
+            built.push('/');
+        }
+        built.push_str(part);
+        if let Some(id) = folder_ids.get(&built) {
+            parent = id.clone();
+            continue;
+        }
+        let folder_id = uid("fld");
+        *sort_key += 1;
+        resources.push(json!({
+            "_id": folder_id,
+            "_type": "request_group",
+            "parentId": parent,
+            "name": part,
+            "metaSortKey": *sort_key
+        }));
+        folder_ids.insert(built.clone(), folder_id.clone());
+        parent = folder_id;
+    }
+    parent
 }
 
 pub fn export_collection(payload: &Value, format: &str) -> Result<String, String> {
     match format {
         "postman" => export_postman(payload),
         "bruno" => {
-            let groups = payload
-                .get("collectionGroups")
-                .and_then(|v| v.as_array())
-                .ok_or_else(|| "Pulse dump needs collectionGroups".to_string())?;
-            let group = groups.first().ok_or_else(|| "Pulse dump needs collectionGroups".to_string())?;
-            let group_id = group.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let requests: Vec<Value> = payload
-                .get("collections")
+            let (group, requests) = first_group_and_requests(payload)?;
+            let folders: Vec<String> = group
+                .get("folders")
                 .and_then(|v| v.as_array())
                 .into_iter()
                 .flatten()
-                .filter(|item| {
-                    item.get("collectionId")
-                        .and_then(|v| v.as_str())
-                        .map(|id| id.is_empty() || id == group_id)
-                        .unwrap_or(true)
-                })
-                .map(|saved| {
-                    let request = saved.get("request").cloned().unwrap_or(Value::Null);
-                    json!({
-                        "type": "http",
-                        "name": saved.get("name"),
-                        "request": {
-                            "method": request.get("method"),
-                            "url": request.get("url"),
-                        }
-                    })
-                })
+                .filter_map(|v| v.as_str().map(str::to_string))
                 .collect();
+            let owned: Vec<Value> = requests.into_iter().cloned().collect();
+            let (root, by_folder) = group_requests_for_export(&owned, &folders);
+            let mut items: Vec<Value> = root.iter().map(|saved| export_bruno_request(saved)).collect();
+            for (folder, folder_requests) in by_folder {
+                let name = folder.rsplit('/').next().unwrap_or(&folder);
+                items.push(json!({
+                    "type": "folder",
+                    "name": name,
+                    "items": folder_requests.iter().map(|saved| export_bruno_request(saved)).collect::<Vec<_>>()
+                }));
+            }
             serde_json::to_string_pretty(&json!({
-                "name": group.get("name"),
-                "items": requests
+                "name": group.get("name").cloned().unwrap_or(json!("Collection")),
+                "version": "1",
+                "items": items
             }))
             .map_err(|e| e.to_string())
         }
         "insomnia" => {
-            let groups = payload
-                .get("collectionGroups")
-                .and_then(|v| v.as_array())
-                .ok_or_else(|| "Pulse dump needs collectionGroups".to_string())?;
-            let group = groups.first().ok_or_else(|| "Pulse dump needs collectionGroups".to_string())?;
-            let group_id = group.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let (group, requests) = first_group_and_requests(payload)?;
+            let workspace_id = uid("wrk");
             let mut resources = vec![json!({
+                "_id": workspace_id,
                 "_type": "workspace",
-                "_id": "wrk_pulse",
-                "name": group.get("name")
+                "parentId": Value::Null,
+                "name": group.get("name").cloned().unwrap_or(json!("Collection")),
+                "scope": "collection"
             })];
-            for saved in payload
-                .get("collections")
+            let mut folder_ids: std::collections::HashMap<String, String> =
+                std::collections::HashMap::new();
+            let mut sort_key = 0i64;
+            for path in group
+                .get("folders")
                 .and_then(|v| v.as_array())
                 .into_iter()
                 .flatten()
+                .filter_map(|v| v.as_str())
             {
-                if let Some(id) = saved.get("collectionId").and_then(|v| v.as_str()) {
-                    if !id.is_empty() && id != group_id {
-                        continue;
-                    }
-                }
+                let _ = ensure_insomnia_folder(
+                    path,
+                    &workspace_id,
+                    &mut folder_ids,
+                    &mut resources,
+                    &mut sort_key,
+                );
+            }
+            for saved in requests {
                 let request = saved.get("request").cloned().unwrap_or(Value::Null);
+                let folder = saved.get("folder").and_then(|v| v.as_str()).unwrap_or("");
+                let parent_id = ensure_insomnia_folder(
+                    folder,
+                    &workspace_id,
+                    &mut folder_ids,
+                    &mut resources,
+                    &mut sort_key,
+                );
+                let is_graphql = request.get("bodyKind").and_then(|v| v.as_str()) == Some("graphql");
+                let method = if is_graphql {
+                    "POST".to_string()
+                } else {
+                    let method = str_field(&request, "method");
+                    if method.is_empty() {
+                        "GET".into()
+                    } else {
+                        method
+                    }
+                };
+                sort_key += 1;
                 resources.push(json!({
+                    "_id": saved.get("id").cloned().unwrap_or_else(|| json!(uid("req"))),
                     "_type": "request",
-                    "_id": saved.get("id"),
-                    "parentId": "wrk_pulse",
-                    "name": saved.get("name"),
-                    "method": request.get("method"),
-                    "url": request.get("url"),
+                    "parentId": parent_id,
+                    "name": saved.get("name").cloned().unwrap_or(json!("Request")),
+                    "method": method,
+                    "url": str_field(&request, "url"),
+                    "headers": export_kv_rows(request.get("headers")).into_iter().map(|row| {
+                        json!({
+                            "name": row.get("key").cloned().unwrap_or(json!("")),
+                            "value": row.get("value").cloned().unwrap_or(json!("")),
+                            "disabled": row.get("disabled").cloned().unwrap_or(json!(false))
+                        })
+                    }).collect::<Vec<_>>(),
+                    "parameters": export_kv_rows(request.get("query")).into_iter().map(|row| {
+                        json!({
+                            "name": row.get("key").cloned().unwrap_or(json!("")),
+                            "value": row.get("value").cloned().unwrap_or(json!("")),
+                            "disabled": row.get("disabled").cloned().unwrap_or(json!(false))
+                        })
+                    }).collect::<Vec<_>>(),
+                    "body": export_insomnia_body(&request),
+                    "authentication": export_insomnia_auth(request.get("auth")),
+                    "metaSortKey": sort_key
                 }));
             }
             serde_json::to_string_pretty(&json!({
+                "_type": "export",
                 "__export_format": 4,
-                "__export_source": "pulse",
+                "__export_source": "pulse.export",
                 "resources": resources
             }))
             .map_err(|e| e.to_string())
@@ -708,5 +1195,39 @@ mod tests {
         assert_eq!(req["bodyKind"], "json");
         assert_eq!(req["headers"][0]["key"], "x-token");
         assert_eq!(req["query"][0]["key"], "q");
+    }
+
+    #[test]
+    fn export_postman_keeps_auth_body_and_scripts() {
+        let payload = json!({
+            "collectionGroups": [{ "id": "col_1", "name": "Suite", "folders": ["auth"] }],
+            "collections": [{
+                "id": "saved_1",
+                "name": "Create",
+                "collectionId": "col_1",
+                "folder": "auth",
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.example.com/items",
+                    "headers": [{ "key": "x-token", "value": "abc", "enabled": true }],
+                    "query": [{ "key": "q", "value": "1", "enabled": true }],
+                    "pathParams": [],
+                    "bodyKind": "json",
+                    "body": "{\"ok\":true}",
+                    "form": [],
+                    "multipart": [],
+                    "auth": { "authType": "bearer", "bearerToken": "tok" },
+                    "tests": "pulse.test('ok', () => {});",
+                    "preRequestScript": "pulse.variables.set('a', 1);"
+                }
+            }]
+        });
+        let exported = export_collection(&payload, "postman").expect("export");
+        let parsed: Value = serde_json::from_str(&exported).expect("json");
+        let item = &parsed["item"][0]["item"][0];
+        assert_eq!(item["request"]["auth"]["type"], "bearer");
+        assert_eq!(item["request"]["body"]["mode"], "raw");
+        assert_eq!(item["request"]["header"][0]["key"], "x-token");
+        assert!(item["event"].as_array().unwrap().len() >= 2);
     }
 }

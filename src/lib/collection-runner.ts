@@ -41,6 +41,10 @@ export type CollectionRunExtras = {
   dataRows?: RunnerDataRow[];
   dataFileName?: string;
   folderPath?: string;
+  /** Native batch path: max requests in flight per chunk (omit for one unbounded batch). */
+  concurrency?: number;
+  /** Native sequential path: extra attempts after a failed send (default 0). */
+  maxRetries?: number;
 };
 
 function failureTestResults(name: string, message: string): TestRunResult {
@@ -299,6 +303,8 @@ async function runCollectionNative(
         dataRows: extras?.dataRows ?? [],
         dataFileName: extras?.dataFileName ?? null,
         folderPath: extras?.folderPath ?? null,
+        concurrency: extras?.concurrency ?? null,
+        maxRetries: extras?.maxRetries ?? 0,
       },
     });
     const withSchema = await attachSchemaAssertions(result, requests);

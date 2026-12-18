@@ -17,7 +17,7 @@ describe("mcp-guide", () => {
 
   it("includes a copyable mcp.json example on setup", () => {
     const setup = MCP_GUIDE_SECTIONS.find((section) => section.id === "setup");
-    expect(setup?.code).toContain("pulse_mcp.py");
+    expect(setup?.code).toContain("pulse-mcp");
     expect(setup?.code).toContain("PULSE_WORKSPACE");
   });
 });

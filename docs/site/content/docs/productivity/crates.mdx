@@ -23,7 +23,7 @@ Shared engine under crates/ — pulse-core modules, pulse-native (PyO3), pulse-m
 - `pulse-core` · `git_cmd` — status / add / commit / diff-stat porcelain wrappers
 - `pulse-core` · `agent` / `agent_memory` / `agent_rag` — offline intent router + execute, facts YAML, TF-IDF RAG index over history+facts
 - `pulse-native` — JSON-string PyO3 surface: interpolate, prepare_request, apply_path_params, run_tests, run_pre_request, run_collection_json, send_once_json, workspace load/save/init/migrate/contract/pending/history/delete_request, git status/add/commit/diff-stat, SSE parse/filter/summarize/collect, GraphQL + graphql-ws + example queries, mock start/stop, curl parse/format, OpenAPI convert/list/export, snippet, schema/diff/pretty/unified_lines/json_path, `route_agent_json` / `run_agent_json` (document + diff bodies + http_payload), memory + RAG search/related/prune/reindex
-- `pulse-mcp` — Rust stdio MCP twin with Python parity: bench/HAR/import-export collections/OpenAPI file flows/junit/last_run/validate_run, progress notifications on collection runs, resources pulse://last-run + out/*, prompts (bench/HAR/contract-after-run), filter_sse/route_agent/pretty_sorted/mock port; plus workspace/git/memory/RAG/graphql/diff/agent tools; default Cursor entry remains Python `pulse`
+- `pulse-mcp` — default Cursor MCP entry with Python parity: bench/HAR/import-export collections/OpenAPI file flows/junit/last_run/validate_run, progress notifications on collection runs, resources pulse://last-run + out/*, prompts (bench/HAR/contract-after-run), filter_sse/route_agent/pretty_sorted/mock port; plus workspace/git/memory/RAG/graphql/diff/agent tools
 - `pulse-contract` — `cargo run -p pulse-core --bin pulse-contract -- <workspace>` (or CLI `contract`)
 
 ## Walkthrough

@@ -8,6 +8,7 @@ import { exportBrunoCollection } from "@/lib/bruno-export";
 import { exportInsomniaCollection } from "@/lib/insomnia-export";
 import { exportPulseCollection } from "@/lib/pulse-collection";
 import { exportOpenApiCollection } from "@/lib/openapi-export";
+import { prepareCollectionImport } from "@/lib/har-import";
 import type {
   ApiRequest,
   CollectionGroup,
@@ -77,7 +78,9 @@ export function useAppActions() {
       duplicateSavedRequest: (id: string) => send({ type: "DUPLICATE_SAVED_REQUEST", id }),
       loadHistoryEntry: (entry: HistoryEntry) => send({ type: "LOAD_HISTORY_ENTRY", entry }),
       clearHistory: () => send({ type: "CLEAR_HISTORY" }),
-      importCollections: (raw: string) => send({ type: "IMPORT_COLLECTIONS", raw }),
+      importCollections: async (raw: string) => {
+        send({ type: "IMPORT_COLLECTIONS", raw: await prepareCollectionImport(raw) });
+      },
       addEnvironment: () => send({ type: "ADD_ENVIRONMENT" }),
       deleteFolder: (collectionId: string, folderPath: string) =>
         send({ type: "DELETE_FOLDER", collectionId, folderPath }),

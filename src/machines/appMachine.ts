@@ -66,8 +66,10 @@ import {
 } from "@/lib/protocol";
 import { snapshotResponseExample } from "@/lib/request-examples";
 import { toast } from "@/lib/toast";
+import { t } from "@/lib/i18n";
 import { syncPathParams } from "@/lib/path-params";
 import { resolveRequestForSend } from "@/lib/resolve-request";
+import { findMissingSecrets, formatMissingSecrets } from "@/lib/missing-secrets";
 import { upsertFolderConfig } from "@/lib/inherit";
 import { importPulseCollectionsFromFolder } from "@/lib/pulse-collection";
 import { getGitWorkspaceRoot, saveGitRequest } from "@/lib/git-workspace";
@@ -621,6 +623,7 @@ export const appMachine = setup({
             folder: tab.folder,
             globals: context.persisted.globals,
             environment,
+            secrets: context.persisted.secrets,
           });
 
         let prepared = resolved();
@@ -649,6 +652,14 @@ export const appMachine = setup({
             });
             return;
           }
+        }
+
+        const missingSecrets = findMissingSecrets(prepared.request, prepared.environment);
+        if (missingSecrets.length > 0) {
+          toast.warning(
+            t("secrets.missing.title"),
+            t("secrets.missing.sendBody", { names: formatMissingSecrets(missingSecrets) }),
+          );
         }
 
         startTabRequest(self, {

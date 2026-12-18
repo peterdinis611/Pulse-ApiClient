@@ -856,6 +856,108 @@ pub fn delete_request(root: &str, id: &str) -> Result<String, String> {
     Ok(rel)
 }
 
+/// Shared script snippet stored in the workspace (`snippets/` is git-tracked; `.pulse/snippets/` is local-only).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSnippet {
+    /// Path relative to the workspace root, e.g. `snippets/auth.pre.js`.
+    pub id: String,
+    /// File stem without the `.pre` / `.test` scope suffix.
+    pub name: String,
+    /// `pre-request` (`*.pre.js`), `tests` (`*.test.js`), or `any` (`*.js`).
+    pub scope: String,
+    /// `shared` (`snippets/`) or `local` (`.pulse/snippets/`).
+    pub origin: String,
+    pub content: String,
+}
+
+fn snippet_scope(file_name: &str) -> (String, &'static str) {
+    let stem = file_name.strip_suffix(".js").unwrap_or(file_name);
+    if let Some(name) = stem.strip_suffix(".pre") {
+        (name.to_string(), "pre-request")
+    } else if let Some(name) = stem.strip_suffix(".test") {
+        (name.to_string(), "tests")
+    } else {
+        (stem.to_string(), "any")
+    }
+}
+
+fn read_snippet_dir(root: &Path, rel: &str, origin: &str, out: &mut Vec<WorkspaceSnippet>) {
+    let dir = root.join(rel);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !file_name.ends_with(".js") {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let (name, scope) = snippet_scope(file_name);
+        out.push(WorkspaceSnippet {
+            id: format!("{rel}/{file_name}"),
+            name,
+            scope: scope.into(),
+            origin: origin.into(),
+            content,
+        });
+    }
+}
+
+/// List `*.js` snippets from `snippets/` (shared) and `.pulse/snippets/` (local).
+pub fn list_snippets(root: &str) -> Result<Vec<WorkspaceSnippet>, String> {
+    let root_path = Path::new(root);
+    if !root_path.is_dir() {
+        return Err(format!("Not a directory: {root}"));
+    }
+    let mut out = Vec::new();
+    read_snippet_dir(root_path, "snippets", "shared", &mut out);
+    read_snippet_dir(root_path, ".pulse/snippets", "local", &mut out);
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    Ok(out)
+}
+
+/// Write a shared snippet to `snippets/<slug>[.pre|.test].js`. `scope` is `pre-request`, `tests`, or `any`.
+pub fn save_snippet(root: &str, name: &str, scope: &str, content: &str) -> Result<WorkspaceSnippet, String> {
+    let root_path = Path::new(root);
+    if !root_path.is_dir() {
+        return Err(format!("Not a directory: {root}"));
+    }
+    if name.trim().is_empty() {
+        return Err("Snippet name is required".into());
+    }
+    let file_slug = slug(name);
+    let (suffix, scope) = match scope {
+        "pre-request" => (".pre", "pre-request"),
+        "tests" => (".test", "tests"),
+        _ => ("", "any"),
+    };
+    let dir = root_path.join("snippets");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file_name = format!("{file_slug}{suffix}.js");
+    let text = if content.ends_with('\n') {
+        content.to_string()
+    } else {
+        format!("{content}\n")
+    };
+    fs::write(dir.join(&file_name), &text).map_err(|e| e.to_string())?;
+    Ok(WorkspaceSnippet {
+        id: format!("snippets/{file_name}"),
+        name: file_slug,
+        scope: scope.into(),
+        origin: "shared".into(),
+        content: text,
+    })
+}
+
 pub fn read_agent_history(root: &str) -> Result<Vec<serde_json::Value>, String> {
     let path = PathBuf::from(root).join(".pulse").join("history.jsonl");
     let Ok(text) = fs::read_to_string(path) else {
@@ -871,6 +973,34 @@ pub fn read_agent_history(root: &str) -> Result<Vec<serde_json::Value>, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snippets_roundtrip_and_scope() {
+        let dir = std::env::temp_dir().join(format!(
+            "pulse-snip-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(dir.join(".pulse/snippets")).unwrap();
+        fs::write(dir.join(".pulse/snippets/scratch.js"), "// local").unwrap();
+        let root = dir.to_string_lossy().to_string();
+        assert!(list_snippets(&root).unwrap().iter().all(|item| item.origin == "local"));
+
+        let saved = save_snippet(&root, "Auth Token", "pre-request", "pulse.environment.set('t','1');").unwrap();
+        assert_eq!(saved.id, "snippets/auth-token.pre.js");
+        let tests = save_snippet(&root, "status ok", "tests", "pulse.test('ok', () => {});").unwrap();
+        assert_eq!(tests.scope, "tests");
+
+        let all = list_snippets(&root).unwrap();
+        assert_eq!(all.len(), 3);
+        let auth = all.iter().find(|item| item.name == "auth-token").unwrap();
+        assert_eq!(auth.scope, "pre-request");
+        assert_eq!(auth.origin, "shared");
+        assert!(save_snippet(&root, "  ", "any", "x").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn roundtrip_yaml_request() {

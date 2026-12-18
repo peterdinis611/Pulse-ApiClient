@@ -424,36 +424,52 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "2.6.0",
     date: "2026-12-18",
     title: {
-      en: "Rust MCP parity & safer out resources",
-      sk: "Rust MCP parita a bezpečnejšie out resources",
+      en: "Rust MCP default, runner power & desktop engines",
+      sk: "Rust MCP default, silnejší runner a desktop enginy",
     },
     summary: {
-      en: "pulse-mcp is modular with Python tool parity (bench, HAR, collections, OpenAPI, junit, last-run), progress notifications, and hardened pulse://out/* + richer import fidelity.",
-      sk: "pulse-mcp je modulárny s paritou voči Python toolom (bench, HAR, kolekcie, OpenAPI, junit, last-run), progress notifikáciami a spevneným pulse://out/* + bohatším importom.",
+      en: "Cursor MCP defaults to pulse-mcp, collections export keeps auth/body/scripts, and the desktop gains HAR import, JUnit export, contract checks, secrets warnings, history analytics, snippets, and experimental gRPC.",
+      sk: "Cursor MCP predvolene beží na pulse-mcp, export kolekcií drží auth/body/skripty a desktop dostáva HAR import, JUnit export, contract check, secrets warningy, history analytics, snippety a experimentálny gRPC.",
     },
     changes: [
       {
-        id: "mcp-modular-parity",
-        title: { en: "Modular pulse-mcp + Python parity", sk: "Modulárny pulse-mcp + Python parita" },
+        id: "mcp-rust-default",
+        title: { en: "Rust MCP is the default", sk: "Rust MCP je default" },
         detail: {
-          en: "Rust MCP twin covers bench/HAR/import-export/OpenAPI file flows/junit/last_run/validate_run, plus prompts, last-run resources, filter_sse, route_agent, and sorted pretty/diff helpers.",
-          sk: "Rust MCP twin pokrýva bench/HAR/import-export/OpenAPI file flows/junit/last_run/validate_run, plus prompty, last-run resources, filter_sse, route_agent a sorted pretty/diff helpery.",
+          en: "`.cursor/mcp.json` launches `cargo run -q -p pulse-mcp`. Python remains as `bun run pulse:mcp:python` fallback.",
+          sk: "`.cursor/mcp.json` spúšťa `cargo run -q -p pulse-mcp`. Python ostáva ako fallback `bun run pulse:mcp:python`.",
         },
       },
       {
-        id: "core-engines",
-        title: { en: "Core engines in pulse-core", sk: "Core enginy v pulse-core" },
+        id: "collections-fidelity",
+        title: { en: "Fuller Postman / Bruno / Insomnia export", sk: "Plnší Postman / Bruno / Insomnia export" },
         detail: {
-          en: "Bench, HAR, collections transfer, junit, and run reports live in pulse-core so desktop, native, and MCP share one implementation.",
-          sk: "Bench, HAR, collections transfer, junit a run reporty žijú v pulse-core — desktop, native aj MCP zdieľajú jednu implementáciu.",
+          en: "Exports keep headers, query, auth, body variants, scripts, and folders — not just method + URL.",
+          sk: "Exporty držia headers, query, auth, body varianty, skripty a foldery — nie len method + URL.",
         },
       },
       {
-        id: "mcp-safety-fidelity",
-        title: { en: "Safer out/* & richer imports", sk: "Bezpečnejšie out/* a bohatší import" },
+        id: "desktop-engines",
+        title: { en: "HAR, JUnit, contract & analytics", sk: "HAR, JUnit, contract a analytics" },
         detail: {
-          en: "pulse://out/{name} is sandboxed against path traversal; last-run has summary + full resources; Bruno/Insomnia import keeps headers, query, body, and scripts; IDs stay unique under batch load.",
-          sk: "pulse://out/{name} je sandboxovaný proti path traversal; last-run má summary + full; Bruno/Insomnia import drží headers, query, body a skripty; ID ostávajú unikátne aj pri dávkovom importe.",
+          en: "Import HAR from Explorer, export JUnit from collection results, compare responses vs schema/example on Tests, and see latency/fail-rate charts on Overview.",
+          sk: "Import HAR z Explorera, JUnit export z výsledkov behu, porovnanie response vs schema/example na Tests a latency/fail-rate grafy na Overview.",
+        },
+      },
+      {
+        id: "runner-secrets-agent",
+        title: { en: "Runner limits, secrets & agent dry-run", sk: "Runner limity, secrety a agent dry-run" },
+        detail: {
+          en: "Collection runs respect HTTP concurrency + retries; missing `{{secret.*}}` warns before Send; Agent view shows route intent without executing; workspace script snippets live in Git.",
+          sk: "Behy kolekcií rešpektujú HTTP concurrency + retry; chýbajúce `{{secret.*}}` varujú pred Send; Agent view ukáže route intent bez execute; workspace script snippety žijú v Gite.",
+        },
+      },
+      {
+        id: "grpc-experimental",
+        title: { en: "Experimental gRPC protocol", sk: "Experimentálny gRPC protokol" },
+        detail: {
+          en: "Protocol picker adds gRPC with `grpc://host/Service/Method` targeting. Protobuf reflection and live calls come next.",
+          sk: "Protocol picker pridáva gRPC s cieľom `grpc://host/Service/Method`. Protobuf reflection a live volania prídu neskôr.",
         },
       },
     ],

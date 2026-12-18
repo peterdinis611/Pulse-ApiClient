@@ -28,6 +28,7 @@ import { toast } from "@/lib/toast";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 import type { HistoryEntry } from "@/types";
 import { EmptyState } from "@/components/EmptyState";
+import { HistoryAnalyticsPanel } from "@/components/HistoryAnalyticsPanel";
 import { MethodBadge } from "@/components/MethodBadge";
 import { PageShell, PageToolbar } from "@/components/PageShell";
 import {
@@ -193,6 +194,8 @@ export function OverviewView() {
         <StatCard label="History" value={historyCount} />
         <StatCard label="Open tabs" value={tabs.length} />
       </div>
+
+      <HistoryAnalyticsPanel entries={overviewHistory} />
 
       <PageToolbar>
         <div className="relative min-w-[200px] flex-1 sm:max-w-sm">

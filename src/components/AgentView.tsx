@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Plug, Send, Trash2 } from "lucide-react";
+import { AgentRouteDebugPanel } from "@/components/AgentRouteDebugPanel";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -619,6 +620,10 @@ export function AgentView() {
           </form>
         </PanelBody>
       </Panel>
+
+      <AgentRouteDebugPanel
+        lastInput={[...messages].reverse().find((message) => message.role === "user")?.text}
+      />
     </PageShell>
   );
 }

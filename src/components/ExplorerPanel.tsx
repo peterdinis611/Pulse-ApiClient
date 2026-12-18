@@ -30,6 +30,8 @@ import { VirtualWindow } from "@/components/VirtualWindow";
 import { useHistory } from "@/hooks/useHistory";
 import { groupRequestsByFolder, requestsForCollection, requestsForFolder, countFolderRequests } from "@/lib/collections";
 import { runCollectionAuto, type CollectionRunResult } from "@/lib/collection-runner";
+import { getAppSettings } from "@/lib/http-ipc";
+import { canUseTauriIpc } from "@/lib/tauri-runtime";
 import { parseRunnerDataFile, pickRunnerDataFile } from "@/lib/runner-data";
 import { formatModShortcut, PULSE_HOTKEYS } from "@/lib/hotkeys";
 import { filterSavedRequests, filterSavedRequestsAsync } from "@/lib/filters";
@@ -89,6 +91,9 @@ import { cn } from "@/lib/utils";
 type PreviewTarget =
   | { kind: "collection"; item: SavedRequest }
   | { kind: "history"; entry: HistoryEntry };
+
+/** Used when HTTP engine settings (Settings → HTTP engine) cannot be read. */
+const DEFAULT_RUN_CONCURRENCY = 8;
 
 function requestSignature(request: ApiRequest): string {
   return `${request.method}\0${request.url}\0${request.name.trim()}`;
@@ -400,6 +405,17 @@ export function ExplorerPanel() {
     setRunLive(null);
 
     try {
+      let concurrency = DEFAULT_RUN_CONCURRENCY;
+      if (canUseTauriIpc()) {
+        try {
+          const settings = await getAppSettings();
+          if (Number.isFinite(settings.httpMaxConcurrent) && settings.httpMaxConcurrent > 0) {
+            concurrency = settings.httpMaxConcurrent;
+          }
+        } catch {
+          // keep default when settings are unavailable
+        }
+      }
       const result = await runCollectionAuto(
         collectionId,
         displayName,
@@ -422,6 +438,8 @@ export function ExplorerPanel() {
           dataRows,
           dataFileName,
           folderPath,
+          concurrency,
+          maxRetries: 0,
         },
       );
       setCollectionRun(result);
